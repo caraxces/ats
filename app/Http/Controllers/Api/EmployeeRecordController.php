@@ -25,7 +25,7 @@ class EmployeeRecordController extends Controller
 {
     private const HR_ONLY = 'Hồ sơ cá nhân và giấy tờ nhân sự chỉ HR/Quản trị xem được.';
 
-    /** Hồ sơ riêng + danh sách giấy tờ (mới tải lên trước). Mỗi lần xem đều ghi nhật ký. */
+    /** Hồ sơ riêng + danh sách giấy tờ (nhóm theo loại). Mỗi lần xem đều ghi nhật ký. */
     public function show(Request $request, Employee $employee): JsonResponse
     {
         EmployeeAccess::requireHr($request->user(), self::HR_ONLY);
@@ -70,16 +70,20 @@ class EmployeeRecordController extends Controller
             'file' => ['required', 'file', 'max:'.HrDocFiles::MAX_KB],
             'doc_type' => ['required', Rule::in(array_keys(EmployeeDocument::TYPES))],
             'expires_on' => ['nullable', 'date_format:Y-m-d'],
-        ], ['file.max' => 'File quá 15MB.', 'file.uploaded' => 'Tải file lên không thành công (file quá 15MB?).'],
-            ['file' => 'file', 'doc_type' => 'loại giấy tờ', 'expires_on' => 'hạn hiệu lực']);
+            'year' => [Rule::requiredIf(fn () => $request->input('doc_type') === 'kham_suc_khoe'), 'nullable', 'integer', 'min:1900', 'max:2100'],
+        ], ['file.max' => 'File quá 15MB.', 'file.uploaded' => 'Tải file lên không thành công (file quá 15MB?).',
+            'year.required' => 'Khám sức khỏe định kỳ cần nhập năm.'],
+            ['file' => 'file', 'doc_type' => 'loại giấy tờ', 'expires_on' => 'hạn hiệu lực', 'year' => 'năm']);
         $file = $request->file('file');
         $path = $files->store($employee, $file);
         $doc = EmployeeDocument::create([
             'employee_id' => $employee->id, 'doc_type' => $data['doc_type'], 'file_path' => $path,
             'file_name' => mb_substr(basename(str_replace('\\', '/', $file->getClientOriginalName())), 0, 255) ?: 'file',
-            'expires_on' => $data['expires_on'] ?? null, 'uploaded_at' => now(), 'uploaded_by' => $request->user()->id,
+            'expires_on' => $data['expires_on'] ?? null, 'year' => isset($data['year']) ? (int) $data['year'] : null,
+            'uploaded_at' => now(), 'uploaded_by' => $request->user()->id,
         ]);
-        Audit::log('employees.document_upload', $employee, ['document_id' => $doc->id, 'doc_type' => $doc->doc_type, 'file' => $doc->file_name]);
+        Audit::log('employees.document_upload', $employee,
+            ['document_id' => $doc->id, 'doc_type' => $doc->doc_type, 'year' => $doc->year, 'file' => $doc->file_name]);
 
         return response()->json(['data' => $doc, 'documents' => $this->documents($employee)], 201);
     }
@@ -118,8 +122,16 @@ class EmployeeRecordController extends Controller
         ]);
     }
 
+    /** Nhóm theo loại (thứ tự TYPES); trong nhóm: năm mới trước (trống cuối), rồi mới tải lên trước. */
     private function documents(Employee $e)
     {
-        return EmployeeDocument::where('employee_id', $e->id)->orderByDesc('uploaded_at')->orderByDesc('id')->get();
+        $order = array_flip(array_keys(EmployeeDocument::TYPES));
+
+        return EmployeeDocument::where('employee_id', $e->id)->get()->sortBy([
+            fn ($a, $b) => ($order[$a->doc_type] ?? PHP_INT_MAX) <=> ($order[$b->doc_type] ?? PHP_INT_MAX),
+            fn ($a, $b) => ($b->year ?? -1) <=> ($a->year ?? -1),
+            fn ($a, $b) => $b->uploaded_at <=> $a->uploaded_at,
+            fn ($a, $b) => strcmp((string) $b->id, (string) $a->id),
+        ])->values();
     }
 }

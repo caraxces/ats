@@ -126,6 +126,11 @@ class Employee extends Model
         return $this->hasMany(EmployeeDocument::class);
     }
 
+    public function assets(): HasMany
+    {
+        return $this->hasMany(EmployeeAsset::class);
+    }
+
     /** Thư mục giấy tờ trên đĩa (storage/app/private/hr-docs/{id}). */
     public function docsFolder(): string
     {

@@ -18,18 +18,18 @@ class RoleSeeder extends Seeder
         'hr' => [
             'candidates' => '*', 'jobs' => '*', 'offers' => '*', 'employees' => '*', 'contracts' => '*',
             'leave' => '*', 'onboarding' => '*', 'probation' => '*', 'mail' => '*', 'reports' => '*',
-            'backups' => '*', 'settings' => '*',
+            'backups' => '*', 'settings' => '*', 'posts' => '*',
         ],
         'manager' => [
             'candidates' => ['view', 'create', 'edit', 'comment'], 'jobs' => ['view', 'create', 'edit', 'comment'],
             'offers' => ['view', 'create', 'edit', 'comment'], 'employees' => ['view', 'create', 'edit', 'comment'],
             'leave' => ['view', 'create', 'edit', 'approve', 'comment'], 'onboarding' => ['view', 'create', 'edit', 'comment'],
             'probation' => ['view', 'create', 'edit', 'comment'], 'mail' => ['view', 'create', 'edit', 'comment'],
-            'reports' => ['view', 'create', 'edit', 'comment'],
+            'reports' => ['view', 'create', 'edit', 'comment'], 'posts' => ['view'],
         ],
         'staff' => [
             'jobs' => ['view'], 'employees' => ['view', 'comment'], 'leave' => ['view', 'create', 'edit', 'comment'],
-            'onboarding' => ['view', 'comment'],
+            'onboarding' => ['view', 'comment'], 'posts' => ['view'],
         ],
     ];
 

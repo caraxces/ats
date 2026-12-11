@@ -8,7 +8,9 @@
 */
 
 use App\Http\Controllers\Api\ContractController;
+use App\Http\Controllers\Api\EmployeeAssetController;
 use App\Http\Controllers\Api\EmployeeController;
+use App\Http\Controllers\Api\EmployeeDependentController;
 use App\Http\Controllers\Api\EmployeePhotoController;
 use App\Http\Controllers\Api\EmployeeRecordController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +34,12 @@ Route::post('employees/{employee}/documents', [EmployeeRecordController::class, 
 Route::get('employee-documents/{document}/file', [EmployeeRecordController::class, 'file'])->middleware('perm:employees,view');
 Route::delete('employee-documents/{document}', [EmployeeRecordController::class, 'destroyDocument'])->middleware('perm:employees,delete');
 
+// ---- Tài sản bàn giao (chỉ HR) ----
+Route::get('employees/{employee}/assets', [EmployeeAssetController::class, 'index'])->middleware('perm:employees,view');
+Route::post('employees/{employee}/assets', [EmployeeAssetController::class, 'store'])->middleware('perm:employees,create');
+Route::patch('employee-assets/{asset}', [EmployeeAssetController::class, 'update'])->middleware('perm:employees,edit');
+Route::delete('employee-assets/{asset}', [EmployeeAssetController::class, 'destroy'])->middleware('perm:employees,delete');
+
 // ---- Hợp đồng lao động (đọc: lọc theo phạm vi trong controller — ai cũng thấy hợp đồng của chính mình) ----
 Route::get('contracts', [ContractController::class, 'index']);
 Route::get('contracts/{contract}', [ContractController::class, 'show']);
@@ -43,3 +51,9 @@ Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->m
 Route::get('contracts/{contract}/file', [ContractController::class, 'file']);
 Route::post('contracts/{contract}/file', [ContractController::class, 'storeFile'])->middleware('perm:contracts,edit');
 Route::delete('contracts/{contract}/file', [ContractController::class, 'destroyFile'])->middleware('perm:contracts,edit');
+
+// ---- Người phụ thuộc thuế TNCN (chỉ HR, trong "Hồ sơ & giấy tờ") ----
+Route::get('employees/{employee}/dependents', [EmployeeDependentController::class, 'index'])->middleware('perm:employees,view');
+Route::post('employees/{employee}/dependents', [EmployeeDependentController::class, 'store'])->middleware('perm:employees,edit');
+Route::patch('employee-dependents/{dependent}', [EmployeeDependentController::class, 'update'])->middleware('perm:employees,edit');
+Route::delete('employee-dependents/{dependent}', [EmployeeDependentController::class, 'destroy'])->middleware('perm:employees,edit');

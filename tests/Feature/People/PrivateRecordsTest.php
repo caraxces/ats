@@ -189,4 +189,59 @@ class PrivateRecordsTest extends TestCase
             ->assertForbidden();
         $this->deleteJson("/api/employee-documents/{$doc->id}")->assertForbidden();
     }
+
+    public function test_document_types_and_labels(): void
+    {
+        $this->assertSame(['cccd', 'hinh_anh', 'so_yeu', 'kham_sk_xin_viec', 'kham_suc_khoe', 'bang_cap', 'danh_gia_pv', 'danh_gia_tv',
+            'job_offer', 'bien_ban_ts', 'hop_dong', 'bhxh', 'khac'], array_keys(EmployeeDocument::TYPES));
+        $this->assertSame('Khám sức khỏe định kỳ', EmployeeDocument::TYPES['kham_suc_khoe']);
+    }
+
+    public function test_periodic_health_check_needs_year(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $this->actingAs($this->hr());
+        $url = "/api/employees/{$e->id}/documents";
+        $up = fn (array $data) => $this->post($url, $data + ['file' => UploadedFile::fake()->create('a.pdf', 1)], ['Accept' => 'application/json']);
+
+        $up(['doc_type' => 'kham_suc_khoe'])->assertStatus(422)->assertJsonPath('errors.year.0', 'Khám sức khỏe định kỳ cần nhập năm.');
+        $up(['doc_type' => 'kham_suc_khoe', 'year' => ''])->assertStatus(422)->assertJsonPath('errors.year.0', 'Khám sức khỏe định kỳ cần nhập năm.');
+        foreach (['1899', '2101', 'abc', '2025.5'] as $bad) {
+            $up(['doc_type' => 'kham_suc_khoe', 'year' => $bad])->assertStatus(422)->assertJsonValidationErrors('year');
+        }
+        $up(['doc_type' => 'hinh_anh', 'year' => 'abc'])->assertStatus(422)->assertJsonValidationErrors('year');
+        $this->assertSame(0, EmployeeDocument::count());
+
+        $up(['doc_type' => 'kham_suc_khoe', 'year' => '2025'])->assertCreated()->assertJsonPath('data.year', 2025);
+        $log = AuditLog::where('action', 'employees.document_upload')->sole();
+        $this->assertSame(2025, $log->meta['year']);
+
+        // Loại khác: năm không bắt buộc; các loại mới đều nhận.
+        foreach (['hinh_anh', 'kham_sk_xin_viec', 'danh_gia_pv', 'danh_gia_tv', 'job_offer', 'bien_ban_ts'] as $type) {
+            $up(['doc_type' => $type])->assertCreated()->assertJsonPath('data.doc_type', $type)->assertJsonPath('data.year', null);
+        }
+        $this->assertSame(7, EmployeeDocument::where('employee_id', $e->id)->count());
+    }
+
+    public function test_documents_grouped_by_type_and_health_checks_by_year(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $doc = fn (string $type, string $name, int $minutesAgo, ?int $year = null) => EmployeeDocument::create([
+            'employee_id' => $e->id, 'doc_type' => $type, 'file_path' => "{$e->id}/{$name}", 'file_name' => $name,
+            'year' => $year, 'uploaded_at' => now()->subMinutes($minutesAgo),
+        ]);
+        $doc('khac', 'khac', 0);
+        $doc('kham_suc_khoe', 'ksk-2023', 1, 2023);
+        $doc('bang_cap', 'bang-cu', 50);
+        $doc('kham_suc_khoe', 'ksk-trong', 2);
+        $doc('kham_suc_khoe', 'ksk-2025', 90, 2025);
+        $doc('hinh_anh', 'anh', 3);
+        $doc('bang_cap', 'bang-moi', 4);
+        $doc('cccd', 'cccd', 100);
+        $doc('kham_sk_xin_viec', 'ksk-xv', 5);
+
+        $this->actingAs($this->hr());
+        $names = collect($this->getJson("/api/employees/{$e->id}/private")->assertOk()->json('documents'))->pluck('file_name')->all();
+        $this->assertSame(['cccd', 'anh', 'ksk-xv', 'ksk-2025', 'ksk-2023', 'ksk-trong', 'bang-moi', 'bang-cu', 'khac'], $names);
+    }
 }

@@ -20,6 +20,7 @@ final class Access
         'reports' => 'Báo cáo',
         'backups' => 'Sao lưu',
         'settings' => 'Phân quyền',
+        'posts' => 'Chính sách & Thông báo',
     ];
 
     public const ACTIONS = [

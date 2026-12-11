@@ -4,13 +4,17 @@ namespace App\Console\Commands;
 
 use App\Models\LeaveType;
 use App\Services\Google\GoogleException;
+use App\Services\LeaveSheet\AnnualSummary;
 use App\Services\LeaveSheet\BalanceImport;
 use App\Services\LeaveSheet\CsvSheetSource;
 use App\Services\LeaveSheet\LedgerImport;
+use App\Services\LeaveSheet\Parser;
 use App\Services\LeaveSheet\Settings;
 use App\Services\LeaveSheet\Sync;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Đồng bộ đơn nghỉ từ Google Form / Sheet. Lịch đề xuất: mỗi 5 phút, withoutOverlapping.
@@ -77,6 +81,17 @@ class SyncLeaveSheet extends Command
                 $sync = Sync::fromSettings($dry);
             }
             $s = $sync->run();
+            if (! $dry && ! $this->option('csv')) {
+                // Lịch chạy 5 phút/lần: bảng tổng hợp phép năm chỉ thử đọc lại tối đa 1 lần/giờ (kể cả khi lần trước lỗi).
+                $year = (int) now(Parser::TZ)->year;
+                if (Cache::add('leave_annual_summary_try_'.$year, 1, 3600)) {
+                    try {
+                        (new AnnualSummary)->refresh($year);
+                    } catch (\Throwable $e) {
+                        Log::warning('Không đọc được bảng tổng hợp phép năm: '.$e->getMessage());
+                    }
+                }
+            }
         } catch (GoogleException|\RuntimeException $e) {
             if (! $dry && ! $this->option('csv')) {
                 Sync::recordFailure($e->getMessage());

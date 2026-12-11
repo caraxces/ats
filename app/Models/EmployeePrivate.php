@@ -20,12 +20,15 @@ class EmployeePrivate extends Model
 
     public const GENDERS = ['Nam', 'Nữ', 'Khác'];
 
+    /** Người trả thuế TNCN. */
+    public const PIT_PAYERS = ['company' => 'Công ty', 'employee' => 'Nhân viên tự nộp'];
+
     public const MARITAL = ['Độc thân', 'Có gia đình', 'Ly hôn', 'Goá'];
 
     /** Các trường của PRIVATE_SPEC (app cũ + danh bạ HR). */
     public const FIELDS = [
         'dob', 'gender', 'personal_email', 'marital_status', 'id_number', 'id_issued_on', 'id_issued_by',
-        'tax_code', 'social_insurance_no', 'health_insurance_place', 'dependents', 'bank_name', 'bank_branch',
+        'tax_code', 'social_insurance_no', 'health_insurance_place', 'dependents', 'pit_payer', 'bank_name', 'bank_branch',
         'bank_account', 'permanent_address', 'current_address', 'emergency_contact',
     ];
 

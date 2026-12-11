@@ -18,10 +18,57 @@ export const CONTRACT_TYPES = {
   thu_viec: 'Thử việc', xd_12: 'Xác định 12 tháng', xd_24: 'Xác định 24 tháng',
   khong_xd: 'Không xác định thời hạn', thoi_vu: 'Thời vụ / dịch vụ',
 };
-export const CONTRACT_STATUS = { draft: 'Nháp', active: 'Hiệu lực', expired: 'Hết hạn', terminated: 'Đã chấm dứt' };
+export const CONTRACT_STATUS = {
+  draft: 'Nháp',
+  active: 'Hiệu lực',
+  progress: 'Progress',
+  expired: 'Hết hạn',
+  terminated: 'Đã chấm dứt',
+};
 const RESULT_LABEL = { pass: 'Đạt — ký chính thức', extend: 'Gia hạn thử việc', fail: 'Không đạt' };
-const DOC_TYPES = [['cccd', 'CCCD/CMND'], ['hop_dong', 'Hợp đồng đã ký'], ['bang_cap', 'Bằng cấp / chứng chỉ'],
-  ['so_yeu', 'Sơ yếu lý lịch'], ['kham_suc_khoe', 'Giấy khám sức khoẻ'], ['bhxh', 'Giấy tờ BHXH'], ['khac', 'Khác']];
+const DOC_TYPES = [
+  ['cccd', 'CCCD'],
+  ['hinh_anh', 'Hình ảnh'],
+  ['so_yeu', 'Sơ yếu lý lịch (CV)'],
+  ['kham_sk_xin_viec', 'Khám sức khỏe xin việc'],
+  ['kham_suc_khoe', 'Khám sức khỏe định kỳ'],
+  ['bang_cap', 'Bằng cấp / Chứng nhận'],
+  ['danh_gia_pv', 'Đánh giá phỏng vấn'],
+  ['danh_gia_tv', 'Đánh giá thử việc'],
+  ['job_offer', 'Job Offer'],
+  ['bien_ban_ts', 'Biên bản nhận tài sản'],
+  ['hop_dong', 'Hợp đồng đã ký'],
+  ['bhxh', 'Giấy tờ BHXH'],
+  ['khac', 'Khác'],
+];
+const ASSET_TYPES = {
+  laptop: 'Laptop',
+  desktop: 'Desktop',
+  sac: 'Sạc (charger)',
+  man_hinh: 'Màn hình',
+  chuot: 'Chuột',
+  ban_phim: 'Bàn phím',
+  khac: 'Khác',
+};
+const ASSET_SPEC = [
+  { k: 'asset_type', label: 'Loại *', type: 'select', opts: Object.entries(ASSET_TYPES) },
+  { k: 'brand', label: 'Hãng' },
+  { k: 'serial_no', label: 'Số seri' },
+  { k: 'asset_code', label: 'Mã tài sản' },
+  { k: 'received_on', label: 'Ngày nhận *', type: 'date' },
+  { k: 'returned_on', label: 'Ngày trả', type: 'date' },
+  { k: 'note', label: 'Ghi chú', type: 'textarea', wide: true, rows: 2 },
+];
+const DEP_SPEC = [
+  { k: 'full_name', label: 'Họ tên *' },
+  { k: 'relationship', label: 'Quan hệ *', type: 'select', opts: ['Con', 'Vợ/Chồng', 'Cha', 'Mẹ', 'Khác'].map((x) => [x, x]) },
+  { k: 'dob', label: 'Ngày sinh', type: 'date' },
+  { k: 'tax_code', label: 'MST người phụ thuộc' },
+  { k: 'id_number', label: 'Số CCCD' },
+  { k: 'from_month', label: 'Giảm trừ từ tháng', type: 'month' },
+  { k: 'to_month', label: 'Đến tháng', type: 'month' },
+  { k: 'note', label: 'Ghi chú', type: 'textarea', wide: true, rows: 2 },
+];
 const MAX_DOC_BYTES = 15 * 1024 * 1024;
 const CON_FILE_ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png';
 const conFileUrl = (id) => `/api/contracts/${id}/file`;
@@ -151,13 +198,21 @@ export function empSpec(employees, selfId = null) {
 function conSpec(employees) {
   return [
     { k: 'employee_id', label: 'Nhân sự *', type: 'select', opts: [['', '— chọn —'], ...employees.map((e) => [e.id, e.full_name])] },
-    { k: 'contract_no', label: 'Số hợp đồng' },
+    { k: 'contract_no', label: 'Contract Number' },
+    { k: 'doc_name', label: 'Doc.Name' },
+    { k: 'doc_date', label: 'Doc.Date', type: 'date' },
     { k: 'type', label: 'Loại hợp đồng', type: 'select', opts: Object.entries(CONTRACT_TYPES) },
-    { k: 'status', label: 'Trạng thái', type: 'select', opts: Object.entries(CONTRACT_STATUS) },
-    { k: 'signed_date', label: 'Ngày ký', type: 'date' },
-    { k: 'start_date', label: 'Hiệu lực từ', type: 'date' },
-    { k: 'end_date', label: 'Hết hạn (trống = không xác định)', type: 'date' },
-    { k: 'base_salary', label: 'Lương cơ bản (VND)', type: 'number' },
+    { k: 'category', label: 'Catogories' },
+    { k: 'pic', label: 'PIC' },
+    { k: 'doc_seg', label: 'Doc.Seg' },
+    { k: 'status', label: 'Contract Status', type: 'select', opts: Object.entries(CONTRACT_STATUS) },
+    { k: 'start_date', label: 'Contract Start', type: 'date' },
+    { k: 'end_date', label: 'Contract End', type: 'date' },
+    { k: 'signed_date', label: 'Contract Sign', type: 'date' },
+    { k: 'received_date', label: 'Contract Receive', type: 'date' },
+    { k: 'contract_title', label: 'Contract Title' },
+    { k: 'contract_dept', label: 'Contract Dept' },
+    { k: 'base_salary', label: 'Amount (VND)', type: 'number' },
     { k: 'note', label: 'Ghi chú', type: 'textarea', wide: true, rows: 3 },
   ];
 }
@@ -175,6 +230,7 @@ const PRIVATE_SPEC = [
   { k: 'social_insurance_no', label: 'Số sổ BHXH' },
   { k: 'health_insurance_place', label: 'Nơi KCB ban đầu' },
   { k: 'dependents', label: 'Số người phụ thuộc', type: 'number' },
+  { k: 'pit_payer', label: 'Người trả thuế TNCN', type: 'select', opts: [['', '—'], ['company', 'Công ty'], ['employee', 'Nhân viên tự nộp']] },
   { k: 'bank_name', label: 'Ngân hàng' },
   { k: 'bank_branch', label: 'Chi nhánh ngân hàng' },
   { k: 'bank_account', label: 'Số tài khoản' },
@@ -222,7 +278,7 @@ export async function renderPeople(view, toolbar, routeCtx = {}) {
       tr.onkeydown = (ev) => { if (ev.key === 'Enter') open(); };
     });
     if (showContracts() && !st.error) {
-      view.insertAdjacentHTML('beforeend', contractsSectionHTML(st.contracts, empName));
+      view.insertAdjacentHTML('beforeend', contractsSectionHTML(st.contracts, st.employees));
       view.querySelectorAll('[data-con]').forEach((tr) => {
         const open = () => openContract(st.contracts.find((c) => c.id === tr.dataset.con), ctx);
         tr.onclick = open;
@@ -287,6 +343,7 @@ export async function openEmployee(id, ctx) {
   const spec = empSpec(ctx.st.employees, id);
   const canEdit = canEmp('edit');
   const canPhoto = isHR() && canEdit;
+  const showAssets = isHR() && perm('employees', 'view');
   const photoBtns = canPhoto
     ? `<div class="emp-av-actions">
         <button type="button" class="btn sm" id="ePhotoUp">${e.photo_url ? 'Đổi ảnh' : 'Tải ảnh'}</button>
@@ -298,7 +355,8 @@ export async function openEmployee(id, ctx) {
     <div class="actions">${canEmp('delete') ? '<button type="button" class="btn danger" id="eDel">Xoá</button>' : ''}
       ${isHR() ? '<button type="button" class="btn" id="eDocs">Hồ sơ & giấy tờ</button>' : ''}
       ${canEdit ? '<button class="btn primary" id="eSave">Lưu</button>' : ''}</div></form>
-    <div id="eMore"><p class="empty">Đang tải...</p></div>`);
+    <div id="eMore" data-emp="${esc(id)}"><p class="empty">Đang tải...</p></div>
+    ${showAssets ? `<div id="eAssets" data-emp="${esc(id)}"></div>` : ''}`);
   const form = $('fEmp');
   if (!canEdit) form.querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
 
@@ -324,22 +382,204 @@ export async function openEmployee(id, ctx) {
   if ($('eDocs')) $('eDocs').onclick = () => openEmployeeDocs(e);
   wireEmployeePhoto(id, ctx);
 
+  if (showAssets) {
+    get(`/api/employees/${id}/assets`)
+      .then((r) => drawAssets(id, r.assets))
+      .catch((err) => { const b = empBox('eAssets', id); if (b) b.innerHTML = `<div class="empty">${esc(err.message)}</div>`; });
+  }
   try {
     const r = await get(`/api/employees/${id}`);
-    const box = $('eMore');
-    if (!box || $('dName')?.textContent !== e.full_name) return; // drawer đã đóng / đổi người
-    box.innerHTML = employeeExtrasHTML(r);
+    const box = empBox('eMore', id);
+    if (box) box.innerHTML = employeeExtrasHTML(r);
   } catch (err) {
-    if ($('eMore')) $('eMore').innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+    const box = empBox('eMore', id);
+    if (box) box.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
   }
+}
+
+/** Khung trong drawer chỉ khi drawer vẫn đang mở đúng nhân sự đó (tránh vẽ nhầm sang người khác). */
+const empBox = (boxId, empId) => {
+  const box = $(boxId);
+  return box && box.dataset.emp === empId ? box : null;
+};
+
+/** Tài sản bàn giao — thao tác ngay trong drawer để không đóng form nhân sự đang mở. */
+function drawAssets(id, assets) {
+  const box = empBox('eAssets', id);
+  if (!box) return;
+  const list = Array.isArray(assets) ? assets : [];
+  const canAdd = canEmp('create');
+  const canEdit = canEmp('edit');
+  const canDel = canEmp('delete');
+  const hasAct = canEdit || canDel;
+
+  box.innerHTML = `<div class="pp-sec-head">
+      <h4 class="ppl-h">Tài sản bàn giao (${list.length})</h4>
+      <span class="spacer"></span>
+      ${canAdd ? '<button type="button" class="btn sm" id="assetAddBtn">Thêm</button>' : ''}
+    </div>
+    <div id="assetFormBox"></div>
+    ${list.length ? `<div class="tbl-wrap"><table class="grid pp-tbl"><thead><tr>
+      <th>Loại</th><th>Hãng</th><th>Số seri</th><th>Mã tài sản</th><th>Ngày nhận</th><th>Ngày trả</th>${hasAct ? '<th></th>' : ''}
+    </tr></thead><tbody>${list.map((a) => `<tr>
+      <td>${esc(ASSET_TYPES[a.asset_type] || a.asset_type)}</td>
+      <td>${esc(a.brand)}</td>
+      <td>${esc(a.serial_no)}</td>
+      <td>${esc(a.asset_code)}</td>
+      <td>${esc(fmtDate(a.received_on))}</td>
+      <td>${esc(fmtDate(a.returned_on))}</td>
+      ${hasAct ? `<td class="pp-act">
+        ${canEdit ? `<button type="button" class="btn sm" data-aedit="${esc(a.id)}">Sửa</button>` : ''}
+        ${canDel ? `<button type="button" class="btn sm danger" data-adel="${esc(a.id)}">Xoá</button>` : ''}
+      </td>` : ''}
+    </tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có tài sản bàn giao</div>'}`;
+
+  const openAssetForm = (asset = null) => {
+    const formBox = $('assetFormBox');
+    if (!formBox) return;
+    const isEdit = !!asset;
+    const vals = asset ? {
+      ...asset,
+      received_on: asset.received_on ? String(asset.received_on).slice(0, 10) : '',
+      returned_on: asset.returned_on ? String(asset.returned_on).slice(0, 10) : '',
+    } : { asset_type: 'laptop', received_on: today() };
+    formBox.innerHTML = `<form id="fAsset" class="pp-asset-form" novalidate>
+      <div class="row2">${fieldsHTML(ASSET_SPEC, vals, 'af')}</div>
+      <div class="actions">
+        <button type="button" class="btn sm" id="afCancel">Huỷ</button>
+        <button type="submit" class="btn sm primary" id="afSave">${isEdit ? 'Lưu' : 'Thêm'}</button>
+      </div>
+    </form>`;
+    const form = $('fAsset');
+    $('afCancel').onclick = () => { formBox.innerHTML = ''; };
+    form.querySelector('input,select,textarea')?.focus();
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const o = readFields(ASSET_SPEC, 'af', form);
+      if (!o.asset_type) return toast('Cần chọn loại tài sản');
+      if (!o.received_on) {
+        toast('Cần nhập ngày nhận');
+        form.querySelector('#af_received_on')?.focus();
+        return;
+      }
+      submitting($('afSave'), async () => {
+        try {
+          const res = isEdit
+            ? await patch(`/api/employee-assets/${asset.id}`, o)
+            : await post(`/api/employees/${id}/assets`, o);
+          drawAssets(id, res?.assets ?? []);
+          toast(isEdit ? 'Đã cập nhật tài sản' : 'Đã thêm tài sản');
+        } catch (err) { failMsg(form, err, 'af_'); }
+      });
+    };
+  };
+
+  if ($('assetAddBtn')) $('assetAddBtn').onclick = () => openAssetForm();
+  box.querySelectorAll('[data-aedit]').forEach((b) => {
+    const asset = list.find((x) => String(x.id) === b.dataset.aedit);
+    if (asset) b.onclick = () => openAssetForm(asset);
+  });
+  box.querySelectorAll('[data-adel]').forEach((b) => {
+    b.onclick = () => {
+      if (!b.dataset.armed) {
+        b.dataset.armed = '1';
+        b.textContent = 'Bấm lần nữa để xoá';
+        setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Xoá'; } }, 4000);
+        return;
+      }
+      submitting(b, async () => {
+        try {
+          const res = await del(`/api/employee-assets/${b.dataset.adel}`);
+          drawAssets(id, res?.assets ?? list.filter((x) => String(x.id) !== b.dataset.adel));
+          toast('Đã xoá tài sản');
+        } catch (err) { toast(err.message, 6000); }
+      });
+    };
+  });
+}
+
+/** Người phụ thuộc thuế TNCN — trong "Hồ sơ & giấy tờ". Thêm/sửa/xoá xong server đếm lại "Số người phụ thuộc". */
+function drawDependents(id, deps, count) {
+  const box = $('eDeps');
+  if (!box) return;
+  const list = Array.isArray(deps) ? deps : [];
+  const canEdit = canEmp('edit');
+  // Ô "Số người phụ thuộc" của form phải theo số mới, kẻo bấm "Lưu hồ sơ" ghi đè lại số cũ.
+  if (count != null && $('pv_dependents')) $('pv_dependents').value = count;
+  box.innerHTML = `<div class="pp-sec-head">
+      <h4 class="ppl-h">Người phụ thuộc (${list.length})</h4>
+      <span class="spacer"></span>
+      ${canEdit ? '<button type="button" class="btn sm" id="depAddBtn">Thêm</button>' : ''}
+    </div>
+    <div id="depFormBox"></div>
+    ${list.length ? `<div class="tbl-wrap"><table class="grid pp-tbl"><thead><tr>
+      <th>Họ tên</th><th>Quan hệ</th><th>Ngày sinh</th><th>MST</th><th>Từ tháng</th><th>Đến tháng</th>${canEdit ? '<th></th>' : ''}
+    </tr></thead><tbody>${list.map((d) => `<tr>
+      <td>${esc(d.full_name)}</td><td>${esc(d.relationship)}</td><td>${esc(fmtDate(d.dob))}</td>
+      <td>${esc(d.tax_code)}</td><td>${esc(d.from_month)}</td><td>${esc(d.to_month)}</td>
+      ${canEdit ? `<td class="pp-act"><button type="button" class="btn sm" data-dedit="${esc(d.id)}">Sửa</button>
+        <button type="button" class="btn sm danger" data-ddel="${esc(d.id)}">Xoá</button></td>` : ''}
+    </tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có người phụ thuộc</div>'}`;
+
+  const openForm = (dep = null) => {
+    const formBox = $('depFormBox');
+    const vals = dep ? { ...dep, dob: dep.dob ? String(dep.dob).slice(0, 10) : '' } : { relationship: 'Con' };
+    formBox.innerHTML = `<form id="fDep" class="pp-asset-form" novalidate>
+      <div class="row2">${fieldsHTML(DEP_SPEC, vals, 'dp')}</div>
+      <div class="actions"><button type="button" class="btn sm" id="dpCancel">Huỷ</button>
+        <button type="submit" class="btn sm primary" id="dpSave">${dep ? 'Lưu' : 'Thêm'}</button></div>
+    </form>`;
+    const form = $('fDep');
+    $('dpCancel').onclick = () => { formBox.innerHTML = ''; };
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const o = readFields(DEP_SPEC, 'dp', form);
+      if (!o.full_name) return toast('Cần nhập họ tên');
+      submitting($('dpSave'), async () => {
+        try {
+          const res = dep ? await patch(`/api/employee-dependents/${dep.id}`, o) : await post(`/api/employees/${id}/dependents`, o);
+          drawDependents(id, res.dependents, res.dependents_count);
+          toast(dep ? 'Đã cập nhật người phụ thuộc' : 'Đã thêm người phụ thuộc');
+        } catch (err) { failMsg(form, err, 'dp_'); }
+      });
+    };
+  };
+
+  if ($('depAddBtn')) $('depAddBtn').onclick = () => openForm();
+  box.querySelectorAll('[data-dedit]').forEach((b) => {
+    const dep = list.find((x) => String(x.id) === b.dataset.dedit);
+    if (dep) b.onclick = () => openForm(dep);
+  });
+  box.querySelectorAll('[data-ddel]').forEach((b) => {
+    b.onclick = () => {
+      if (!b.dataset.armed) {
+        b.dataset.armed = '1';
+        b.textContent = 'Bấm lần nữa để xoá';
+        setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Xoá'; } }, 4000);
+        return;
+      }
+      submitting(b, async () => {
+        try {
+          const res = await del(`/api/employee-dependents/${b.dataset.ddel}`);
+          drawDependents(id, res.dependents, res.dependents_count);
+          toast('Đã xoá người phụ thuộc');
+        } catch (err) { toast(err.message, 6000); }
+      });
+    };
+  });
 }
 
 /** Các mục chỉ đọc dưới form: hợp đồng, onboarding, đánh giá thử việc (index.html:800-805). */
 function employeeExtrasHTML(r) {
   const cons = r.contracts || [];
   let html = `<h4 class="ppl-h">Hợp đồng (${cons.length})</h4>
-    ${cons.map((c) => `<div class="meta">• ${esc(CONTRACT_TYPES[c.type] || c.type)} — ${esc(fmtDate(c.start_date))} → ${c.end_date ? esc(fmtDate(c.end_date)) : 'không thời hạn'}${c.base_salary ? ' — ' + money(c.base_salary) + 'đ' : ''}${c.has_file ? ` <a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener">📎</a>` : ''}</div>`).join('')
-      || '<div class="empty">Chưa có hợp đồng</div>'}`;
+    ${cons.map((c) => {
+      const head = [c.contract_no, c.doc_name, CONTRACT_TYPES[c.type] || c.type].filter(Boolean).join(' · ');
+      const period = c.start_date
+        ? `${esc(fmtDate(c.start_date))} - ${c.end_date ? esc(fmtDate(c.end_date)) : 'không thời hạn'}`
+        : (c.end_date ? `hết hạn ${esc(fmtDate(c.end_date))}` : 'không thời hạn');
+      return `<div class="meta">• ${esc(head)} — ${period}${c.base_salary ? ' — ' + money(c.base_salary) + 'đ' : ''}${c.has_file ? ` <a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener">File</a>` : ''}</div>`;
+    }).join('') || '<div class="empty">Chưa có hợp đồng</div>'}`;
   if (r.onboarding) {
     const { done, total } = r.onboarding;
     html += `<h4 class="ppl-h">Onboarding</h4>${total
@@ -356,9 +596,20 @@ function employeeExtrasHTML(r) {
 
 /* =================== Hợp đồng =================== */
 
-/** "Hợp đồng lao động": cảnh báo 30 ngày (chỉ HĐ Hiệu lực) + bảng (thẻ hết hạn tô màu theo ngày, mọi trạng thái). */
-function contractsSectionHTML(contracts, empName) {
-  const rows = contracts.map((c) => ({ ...c, emp: c.employee?.full_name || empName(c.employee_id) }));
+/** "Hợp đồng lao động": cảnh báo 30 ngày (chỉ HĐ Hiệu lực) + bảng đầy đủ cột. */
+function contractsSectionHTML(contracts, employees = []) {
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+  const rows = contracts.map((c) => {
+    const rec = empMap.get(c.employee_id);
+    const rel = c.employee;
+    return {
+      ...c,
+      emp: rec?.full_name || rel?.full_name || '',
+      empCode: rec?.employee_code || rel?.employee_code || '',
+      empTitle: rec?.title || rel?.title || '',
+      empDept: rec?.department || rel?.department || '',
+    };
+  });
   const left = (c) => dayDiff(c.end_date);
   const soon = rows.filter((c) => c.status === 'active' && c.end_date && left(c) >= 0 && left(c) <= 30);
   return `<div class="ppl-sec-head"><h2 class="sec">Hợp đồng lao động (${rows.length})</h2><span class="spacer"></span>
@@ -366,26 +617,38 @@ function contractsSectionHTML(contracts, empName) {
     ${soon.length ? `<div class="panel ppl-soon">
       <b>Sắp hết hạn trong 30 ngày (${soon.length})</b>
       ${soon.map((c) => `<div class="meta">• ${esc(c.emp)} — ${esc(CONTRACT_TYPES[c.type] || c.type)} hết hạn ${esc(fmtDate(c.end_date))} (còn ${left(c)} ngày)</div>`).join('')}</div>` : ''}
-    ${rows.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr>
-      <th>Nhân sự</th><th>Số HĐ</th><th>Loại</th><th>Hiệu lực</th><th>Hết hạn</th><th>Lương CB</th><th>Trạng thái</th><th></th></tr></thead>
+    ${rows.length ? `<div class="tbl-wrap"><table class="grid pp-con-tbl"><thead><tr>
+      <th>Contract Number</th><th>Doc.Date</th><th>Doc.Name</th><th>Emp Code</th><th>Emp Name</th><th>Title</th><th>Department</th><th>Catogories</th><th>PIC</th><th>Doc.Seg</th><th>Contract Start</th><th>Contract End</th><th>Contract Sign</th><th>Contract Status</th><th>Contract Receive</th><th>Contract Title</th><th>Contract Dept</th><th>Amount</th><th></th></tr></thead>
       <tbody>${rows.map((c) => {
         const late = c.end_date && left(c) < 0;
         const near = c.end_date && left(c) >= 0 && left(c) <= 30;
         return `<tr data-con="${esc(c.id)}" tabindex="0">
-          <td><b>${esc(c.emp)}</b></td><td>${esc(c.contract_no)}</td>
-          <td>${esc(CONTRACT_TYPES[c.type] || c.type)}</td>
+          <td>${esc(c.contract_no)}</td>
+          <td>${esc(fmtDate(c.doc_date))}</td>
+          <td>${esc(c.doc_name)}</td>
+          <td>${esc(c.empCode)}</td>
+          <td><b>${esc(c.emp)}</b></td>
+          <td>${esc(c.empTitle)}</td>
+          <td>${esc(c.empDept)}</td>
+          <td>${esc(c.category)}</td>
+          <td>${esc(c.pic)}</td>
+          <td>${esc(c.doc_seg)}</td>
           <td>${esc(fmtDate(c.start_date))}</td>
           <td>${c.end_date ? `<span class="tag ${late ? 'warn' : near ? 'soon' : ''}">${esc(fmtDate(c.end_date))}</span>` : '<span class="meta">không xác định</span>'}</td>
-          <td>${money(c.base_salary)}</td>
+          <td>${esc(fmtDate(c.signed_date))}</td>
           <td>${esc(CONTRACT_STATUS[c.status] || c.status)}</td>
-          <td>${c.has_file ? `<a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener" title="Mở file" onclick="event.stopPropagation()">📎</a>` : ''}</td></tr>`;
+          <td>${esc(fmtDate(c.received_date))}</td>
+          <td>${esc(c.contract_title)}</td>
+          <td>${esc(c.contract_dept)}</td>
+          <td>${money(c.base_salary)}</td>
+          <td>${c.has_file ? `<a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener" title="Mở file" onclick="event.stopPropagation()">File</a>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div>`
       : '<div class="empty">Chưa có hợp đồng nào.</div>'}`;
 }
 
 function openNewContract(ctx) {
   const spec = conSpec(ctx.st.employees);
-  openModal('Thêm hợp đồng', `<form id="fConNew" novalidate><div class="row2">${fieldsHTML(spec, { type: 'thu_viec', status: 'active', start_date: today() }, 'm')}</div>
+  openModal('Thêm hợp đồng', `<form id="fConNew" novalidate><div class="row2 pp-con-grid">${fieldsHTML(spec, { type: 'thu_viec', status: 'active', start_date: today() }, 'm')}</div>
     <div class="field wide"><label for="m_conFile">File hợp đồng (tuỳ chọn)</label>
     <input type="file" id="m_conFile" accept="${CON_FILE_ACCEPT}"></div>
     <div class="actions"><button type="button" class="btn" id="mCancel">Huỷ</button><button class="btn primary" id="mSave">Lưu</button></div></form>`);
@@ -486,7 +749,7 @@ function openContract(c, ctx) {
   const spec = conSpec(ctx.st.employees);
   const canEdit = canCon('edit');
   const name = c.employee?.full_name || ctx.empName(c.employee_id);
-  openDrawer('Hợp đồng — ' + name, `<form id="fCon" novalidate><div class="row2">${fieldsHTML(spec, c)}</div>
+  openDrawer('Hợp đồng — ' + name, `<form id="fCon" novalidate><div class="row2 pp-con-grid">${fieldsHTML(spec, c)}</div>
     ${contractFileBlockHTML(c, canEdit)}
     <div class="actions">${canCon('delete') ? '<button type="button" class="btn danger" id="cDel">Xoá</button>' : ''}
       ${canEdit ? '<button class="btn primary" id="cSave">Lưu</button>' : ''}</div></form>`);
@@ -527,9 +790,15 @@ async function openEmployeeDocs(e) {
   openDrawer('Hồ sơ & giấy tờ — ' + e.full_name, `
     <form id="fPriv" novalidate><div class="row2">${fieldsHTML(PRIVATE_SPEC, r.data || {}, 'pv')}</div>
     ${canSave ? '<div class="actions"><button class="btn primary" id="pvSave">Lưu hồ sơ</button></div>' : ''}</form>
-    <h4 class="ppl-h" id="docHead">Giấy tờ đính kèm</h4>
-    ${canEmp('create') ? `<div class="row2">
-      <div class="field"><label for="docType">Loại giấy tờ</label><select id="docType">${DOC_TYPES.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+    <div id="eDeps"></div>
+    <div class="pp-sec-head">
+      <h4 class="ppl-h" id="docHead">Giấy tờ đính kèm</h4>
+      <button type="button" class="btn sm pp-help" id="docHelpBtn" aria-expanded="false" aria-controls="docHelpBox" title="Hướng dẫn">?</button>
+    </div>
+    <div id="docHelpBox" class="pp-help-box hide">Khám sức khỏe định kỳ bắt buộc nhập năm. Các mục ghi "Chưa có file" là giấy tờ còn thiếu.</div>
+    ${canEmp('create') ? `<div class="field"><label for="docType">Loại giấy tờ</label><select id="docType">${DOC_TYPES.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+    <div class="row2">
+      <div class="field"><label for="docYear" id="docYearLbl">Năm</label><input type="number" id="docYear" min="1900" max="2100" step="1"></div>
       <div class="field"><label for="docExp">Hạn hiệu lực (nếu có)</label><input type="date" id="docExp"></div>
     </div>
     <div class="actions"><button type="button" class="btn" id="docPick">Chọn file & tải lên</button></div>` : ''}
@@ -537,6 +806,25 @@ async function openEmployeeDocs(e) {
   const form = $('fPriv');
   if (!canSave) form.querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
   drawDocs(e, r.documents || []);
+  get(`/api/employees/${e.id}/dependents`)
+    .then((d) => drawDependents(e.id, d.dependents))
+    .catch((err) => { if ($('eDeps')) $('eDeps').innerHTML = `<div class="empty">${esc(err.message)}</div>`; });
+
+  if ($('docHelpBtn') && $('docHelpBox')) {
+    $('docHelpBtn').onclick = () => {
+      const hidden = $('docHelpBox').classList.toggle('hide');
+      $('docHelpBtn').setAttribute('aria-expanded', String(!hidden));
+    };
+  }
+
+  const syncYearLabel = () => {
+    const lbl = $('docYearLbl');
+    if (lbl) lbl.textContent = $('docType')?.value === 'kham_suc_khoe' ? 'Năm *' : 'Năm';
+  };
+  if ($('docType')) {
+    syncYearLabel();
+    $('docType').onchange = syncYearLabel;
+  }
 
   form.onsubmit = (ev) => {
     ev.preventDefault();
@@ -551,6 +839,11 @@ async function openEmployeeDocs(e) {
 
   if ($('docPick')) {
     $('docPick').onclick = () => {
+      if ($('docType').value === 'kham_suc_khoe' && !$('docYear').value.trim()) {
+        toast('Cần nhập năm cho khám sức khỏe định kỳ');
+        $('docYear').focus();
+        return;
+      }
       const inp = document.createElement('input');
       inp.type = 'file';
       inp.onchange = () => {
@@ -560,14 +853,19 @@ async function openEmployeeDocs(e) {
         const fd = new FormData();
         fd.append('file', f);
         fd.append('doc_type', $('docType').value);
+        const year = $('docYear')?.value.trim();
+        if (year) fd.append('year', year);
         if ($('docExp').value) fd.append('expires_on', $('docExp').value);
         submitting($('docPick'), async () => {
           try {
             const res = await post(`/api/employees/${e.id}/documents`, fd);
+            $('docYear').value = '';
             $('docExp').value = '';
             drawDocs(e, res.documents);
             toast('Đã tải lên ' + f.name);
-          } catch (err) { toast('Upload lỗi: ' + (err.first('file') || err.first('doc_type') || err.message), 6000); }
+          } catch (err) {
+            toast('Upload lỗi: ' + (err.first('year') || err.first('expires_on') || err.first('file') || err.first('doc_type') || err.message), 6000);
+          }
         });
       };
       inp.click();
@@ -575,23 +873,55 @@ async function openEmployeeDocs(e) {
   }
 }
 
-/** Danh sách giấy tờ — vẽ lại riêng, không đụng form hồ sơ (giữ chỗ đang sửa chưa lưu). */
+/** Danh sách giấy tờ — gom theo DOC_TYPES, không đụng form hồ sơ (giữ chỗ đang sửa chưa lưu). */
 function drawDocs(e, docs) {
   const box = $('docList');
   if (!box) return;
-  $('docHead').textContent = `Giấy tờ đính kèm (${docs.length})`;
-  const label = (t) => DOC_TYPES.find((x) => x[0] === t)?.[1] || t;
+  const list = Array.isArray(docs) ? docs : [];
+  $('docHead').textContent = `Giấy tờ đính kèm (${list.length})`;
+  const label = (t) => DOC_TYPES.find((x) => x[0] === t)?.[1] || t || 'Khác';
   const canDel = canEmp('delete');
-  box.innerHTML = docs.map((x) => `<div class="ppl-doc">
-      <span class="tag">${esc(label(x.doc_type))}</span>
-      <div class="ppl-doc-name"><b>${esc(x.file_name)}</b><div class="meta">${esc(fmtDate(x.uploaded_at))}${x.expires_on ? ' · hạn ' + esc(fmtDate(x.expires_on)) : ''}</div></div>
-      <button type="button" class="btn sm" data-doc="${esc(x.id)}">Mở</button>
-      ${canDel ? `<button type="button" class="btn sm danger" data-docdel="${esc(x.id)}">Xoá</button>` : ''}</div>`).join('')
-    || '<div class="empty">Chưa có giấy tờ nào</div>';
+
+  const byType = new Map(DOC_TYPES.map(([k]) => [k, []]));
+  const extraTypes = [];
+  for (const d of list) {
+    if (!byType.has(d.doc_type)) {
+      byType.set(d.doc_type, []);
+      extraTypes.push([d.doc_type, d.doc_type || 'Khác']);
+    }
+    byType.get(d.doc_type).push(d);
+  }
+  const sortDocs = (items) => [...items].sort((a, b) => {
+    const hasA = a.year != null && a.year !== '';
+    const hasB = b.year != null && b.year !== '';
+    if (hasA !== hasB) return hasB ? 1 : -1;
+    if (hasA && hasB && Number(b.year) !== Number(a.year)) return Number(b.year) - Number(a.year);
+    const at = a.uploaded_at ? Date.parse(String(a.uploaded_at).replace(' ', 'T')) || 0 : 0;
+    const bt = b.uploaded_at ? Date.parse(String(b.uploaded_at).replace(' ', 'T')) || 0 : 0;
+    if (bt !== at) return bt - at;
+    return String(b.id || '').localeCompare(String(a.id || ''));
+  });
+
+  const groups = [...DOC_TYPES, ...extraTypes];
+  box.innerHTML = groups.map(([key, grpLabel]) => {
+    const items = sortDocs(byType.get(key) || []);
+    const miss = items.length === 0;
+    return `<div class="pp-doc-grp${miss && key !== 'khac' ? ' pp-doc-miss' : ''}">
+      <div class="pp-doc-grp-h"><b>${esc(grpLabel)}</b><span class="meta">${items.length}</span></div>
+      ${miss
+        ? '<div class="ppl-doc pp-doc pp-doc--empty">Chưa có file</div>'
+        : items.map((x) => `<div class="ppl-doc pp-doc">
+            ${x.year != null && x.year !== '' ? `<span class="tag">${esc(x.year)}</span>` : ''}
+            <div class="ppl-doc-name"><b>${esc(x.file_name)}</b><div class="meta">${esc(fmtDate(x.uploaded_at))}${x.expires_on ? ' · hạn ' + esc(fmtDate(x.expires_on)) : ''}</div></div>
+            <button type="button" class="btn sm" data-doc="${esc(x.id)}">Mở</button>
+            ${canDel ? `<button type="button" class="btn sm danger" data-docdel="${esc(x.id)}">Xoá</button>` : ''}
+          </div>`).join('')}
+    </div>`;
+  }).join('');
 
   box.querySelectorAll('[data-doc]').forEach((b) => {
-    const x = docs.find((d) => d.id === b.dataset.doc);
-    b.onclick = () => openFileViewer({ url: `/api/employee-documents/${x.id}/file`, filename: x.file_name, title: `${label(x.doc_type)} — ${e.full_name}` });
+    const x = list.find((d) => String(d.id) === b.dataset.doc);
+    if (x) b.onclick = () => openFileViewer({ url: `/api/employee-documents/${x.id}/file`, filename: x.file_name, title: `${label(x.doc_type)} — ${e.full_name}` });
   });
   // Xác nhận ngay trên nút (bấm lần hai), để không đóng drawer và mất chỗ đang sửa ở form hồ sơ.
   box.querySelectorAll('[data-docdel]').forEach((b) => {

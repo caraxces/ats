@@ -27,7 +27,7 @@ class ContractController extends Controller
     {
         $request->validate(['employee_id' => ['nullable', 'uuid']]);
         $rows = Contract::visibleTo($request->user())
-            ->with('employee:id,full_name,employee_code')
+            ->with('employee:id,full_name,employee_code,title,department')
             ->when($request->query('employee_id'), fn ($q, $id) => $q->where('employee_id', $id))
             ->orderByEnd()->get();
 
@@ -36,7 +36,7 @@ class ContractController extends Controller
 
     public function show(Request $request, string $contract): JsonResponse
     {
-        $c = Contract::visibleTo($request->user())->with('employee:id,full_name,employee_code')->findOrFail($contract);
+        $c = Contract::visibleTo($request->user())->with('employee:id,full_name,employee_code,title,department')->findOrFail($contract);
 
         return response()->json(['data' => $c]);
     }
@@ -48,7 +48,7 @@ class ContractController extends Controller
         $c = Contract::create($request->validated() + ['type' => 'thu_viec', 'status' => 'active']);
         Audit::log('contracts.create', $c, ['employee_id' => $c->employee_id, 'contract_no' => $c->contract_no]);
 
-        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code')], 201);
+        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code,title,department')], 201);
     }
 
     public function update(ContractRequest $request, Contract $contract): JsonResponse
@@ -64,7 +64,7 @@ class ContractController extends Controller
             Audit::log('contracts.update', $contract, $meta);
         }
 
-        return response()->json(['data' => $contract->fresh()->load('employee:id,full_name,employee_code')]);
+        return response()->json(['data' => $contract->fresh()->load('employee:id,full_name,employee_code,title,department')]);
     }
 
     public function destroy(Request $request, Contract $contract, HrDocFiles $files): JsonResponse
@@ -121,7 +121,7 @@ class ContractController extends Controller
         $files->deleteContractPath($c->employee_id, $oldPath);
         Audit::log('contracts.file_uploaded', $c, ['employee_id' => $c->employee_id, 'file_name' => $displayName]);
 
-        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code')]);
+        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code,title,department')]);
     }
 
     public function destroyFile(Request $request, string $contract, HrDocFiles $files): JsonResponse
@@ -133,6 +133,6 @@ class ContractController extends Controller
         $files->deleteContractPath($c->employee_id, $oldPath);
         Audit::log('contracts.file_removed', $c, ['employee_id' => $c->employee_id]);
 
-        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code')]);
+        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code,title,department')]);
     }
 }

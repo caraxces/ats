@@ -14,7 +14,11 @@ class JobController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->withCounts($request, JobOpening::query())->orderBy('title')->get()]);
+        return response()->json(['data' => $this->withCounts($request, JobOpening::query())
+            // Thứ tự phòng ban theo danh mục vị trí của HR; tin tuyển chưa có mã phòng ban xuống cuối.
+            ->orderByRaw('CASE WHEN dept_code IS NULL THEN 999 '
+                .collect(JobOpening::DEPT_ORDER)->map(fn ($d, $i) => "WHEN dept_code = '{$d}' THEN {$i}")->join(' ').' ELSE 500 END')
+            ->orderBy('position_no')->orderBy('title')->get()]);
     }
 
     public function show(Request $request, JobOpening $job): JsonResponse

@@ -116,4 +116,62 @@ class ContractsTest extends TestCase
         $hrNoView = $this->userWithPerms(['contracts.create'], 'hr');
         $this->actingAs($hrNoView)->getJson('/api/contracts')->assertOk()->assertJsonCount(0, 'data');
     }
+
+    public function test_detail_fields_round_trip_and_progress_status(): void
+    {
+        $e = Employee::create(['full_name' => 'A', 'title' => 'Kế toán', 'department' => 'Tài chính']);
+        $this->actingAs($this->hr());
+        $fields = [
+            'doc_date' => '2026-10-01', 'doc_name' => 'Contract 1 (Resign)', 'category' => 'Labor', 'pic' => 'Chị Hoa',
+            'doc_seg' => 'HCM', 'received_date' => '2026-10-05', 'contract_title' => 'Accountant', 'contract_dept' => 'Finance',
+        ];
+        $res = $this->postJson('/api/contracts', ['employee_id' => $e->id, 'contract_no' => 'HD-7', 'status' => 'progress'] + $fields)
+            ->assertCreated()->assertJsonPath('data.status', 'progress');
+        foreach ($fields as $k => $v) {
+            $res->assertJsonPath("data.{$k}", $v);
+        }
+        $c = Contract::findOrFail($res->json('data.id'));
+        $this->assertSame('progress', $c->status);
+
+        $patch = ['doc_date' => '2026-11-02', 'doc_name' => 'Contract 2', 'category' => 'Annex', 'pic' => 'Anh Nam',
+            'doc_seg' => 'HN', 'received_date' => '2026-11-03', 'contract_title' => 'Senior Accountant', 'contract_dept' => 'Finance 2'];
+        $res = $this->patchJson("/api/contracts/{$c->id}", $patch + ['status' => 'expired'])->assertOk()->assertJsonPath('data.status', 'expired');
+        foreach ($patch as $k => $v) {
+            $res->assertJsonPath("data.{$k}", $v);
+        }
+        $this->patchJson("/api/contracts/{$c->id}", ['status' => 'progress', 'received_date' => ''])->assertOk()
+            ->assertJsonPath('data.status', 'progress')->assertJsonPath('data.received_date', null);
+        $this->assertSame('progress', $c->fresh()->status);
+
+        $this->getJson("/api/contracts/{$c->id}")->assertOk()->assertJsonPath('data.doc_name', 'Contract 2')->assertJsonPath('data.contract_dept', 'Finance 2');
+    }
+
+    public function test_detail_field_validation(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $c = Contract::create(['employee_id' => $e->id]);
+        $this->actingAs($this->hr());
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'doc_date' => '01/10/2026'])->assertStatus(422)->assertJsonValidationErrors('doc_date');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'received_date' => '2026-13-01'])->assertStatus(422)->assertJsonValidationErrors('received_date');
+        $this->patchJson("/api/contracts/{$c->id}", ['doc_date' => '2026/10/01'])->assertStatus(422)->assertJsonValidationErrors('doc_date');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'doc_name' => str_repeat('x', 256)])->assertStatus(422)->assertJsonValidationErrors('doc_name');
+        $this->assertSame(1, Contract::count());
+        $this->assertNull($c->fresh()->doc_date);
+    }
+
+    public function test_same_contract_no_allowed_and_list_includes_employee_title_department(): void
+    {
+        $e = Employee::create(['full_name' => 'A', 'employee_code' => 'NV1', 'title' => 'Kế toán', 'department' => 'Tài chính']);
+        $this->actingAs($this->hr());
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'contract_no' => 'HD-1', 'doc_name' => 'Contract 1'])->assertCreated()
+            ->assertJsonPath('data.employee.title', 'Kế toán');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'contract_no' => 'HD-1', 'doc_name' => 'SubContract 1'])->assertCreated();
+        $this->assertSame(2, Contract::where('contract_no', 'HD-1')->count());
+
+        $rows = collect($this->getJson('/api/contracts')->assertOk()->json('data'));
+        $this->assertEqualsCanonicalizing(['Contract 1', 'SubContract 1'], $rows->pluck('doc_name')->all());
+        foreach ($rows as $r) {
+            $this->assertSame(['NV1', 'Kế toán', 'Tài chính'], [$r['employee']['employee_code'], $r['employee']['title'], $r['employee']['department']]);
+        }
+    }
 }

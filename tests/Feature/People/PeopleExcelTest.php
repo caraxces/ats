@@ -7,6 +7,7 @@ use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Tests\TestCase;
 
 /** Excel "employees" + "contracts" — selftest nhóm F (F4-F8, F10-F12, F14). */
@@ -174,44 +175,83 @@ class PeopleExcelTest extends TestCase
 
     public function test_contracts_sheet_maps_labels_and_scopes_export(): void
     {
-        $a = Employee::create(['full_name' => 'Nguyễn Văn A']);
+        $a = Employee::create(['full_name' => 'Nguyễn Văn A', 'employee_code' => 'NV1', 'title' => 'Kế toán', 'department' => 'Tài chính']);
         $b = Employee::create(['full_name' => 'B']);
-        $h = ['Nhân sự (họ tên) *', 'Số hợp đồng', 'Loại hợp đồng', 'Trạng thái', 'Hết hạn (yyyy-mm-dd)', 'Lương cơ bản'];
+        $h = ['Emp Name *', 'Contract Number', 'Contract Status', 'Contract End', 'Amount'];
         $this->actingAs($this->hr());
         $res = $this->postJson('/api/excel/contracts/preview', $this->payload([
-            ['Nguyễn Văn A', 'HD-1', 'Xác định 12 tháng', 'Hiệu lực', '01/11/2026', '15.000.000'],
-            ['B', 'HD-2', null, null, null, null],
-            ['B', 'HD-3', 'Vô thời hạn', 'nháp', null, '15 triệu'],
-            [null, 'HD-4', null, null, null, null],
+            ['Nguyễn Văn A', 'HD-1', 'Hiệu lực', '01/11/2026', '15.000.000'],
+            ['B', 'HD-2', null, null, null],
+            ['B', 'HD-3', 'Vô hiệu', null, '15 triệu'],
+            [null, 'HD-4', null, null, null],
         ], $h))->assertOk()->assertJsonPath('valid', 2)->assertJsonPath('duplicates', 0);
         $this->assertSame([
-            ['line' => 4, 'message' => '"Loại hợp đồng" chỉ nhận: Thử việc / Xác định 12 tháng / Xác định 24 tháng / Không xác định thời hạn / Thời vụ / dịch vụ; "Lương cơ bản" phải là số, đang là "15 triệu"'],
-            ['line' => 5, 'message' => 'thiếu "Nhân sự (họ tên)"'],
+            ['line' => 4, 'message' => '"Contract Status" chỉ nhận: Nháp / Hiệu lực / Progress / Hết hạn / Đã chấm dứt; "Amount" phải là số, đang là "15 triệu"'],
+            ['line' => 5, 'message' => 'thiếu "Emp Name"'],
         ], $res->json('errors'));
 
         $this->postJson('/api/excel/contracts/import', $this->payload([
-            ['Nguyễn Văn A', 'HD-1', 'Xác định 12 tháng', 'Hiệu lực', '01/11/2026', '15.000.000'],
-            ['B', 'HD-2', null, null, null, null],
-            ['B', 'HD-2', 'thoi_vu', 'Đã chấm dứt', null, null],
+            ['Nguyễn Văn A', 'HD-1', 'Hiệu lực', '01/11/2026', '15.000.000'],
+            ['B', 'HD-2', null, null, null],
+            ['B', 'HD-2', 'Đã chấm dứt', null, null],
         ], $h))->assertOk()->assertJsonPath('inserted', 3); // không có khoá chống trùng: luôn thêm mới
         $c1 = Contract::where('contract_no', 'HD-1')->sole();
-        $this->assertSame(['xd_12', 'active', '2026-11-01', 15000000], [$c1->type, $c1->status, $c1->end_date->toDateString(), $c1->base_salary]);
-        $this->assertEqualsCanonicalizing([['thu_viec', 'active'], ['thoi_vu', 'terminated']],
+        $this->assertSame(['thu_viec', 'active', '2026-11-01', 15000000], [$c1->type, $c1->status, $c1->end_date->toDateString(), $c1->base_salary]);
+        $this->assertEqualsCanonicalizing([['thu_viec', 'active'], ['thu_viec', 'terminated']],
             Contract::where('employee_id', $b->id)->get()->map(fn ($c) => [$c->type, $c->status])->all());
 
         $exp = $this->getJson('/api/excel/contracts/export')->assertOk();
         $this->assertSame('hop-dong-'.now()->format('Y-m-d').'.xlsx', $exp->json('filename'));
-        $row = collect($exp->json('rows'))->first(fn ($r) => $r[1] === 'HD-1');
-        $this->assertSame(['Nguyễn Văn A', 'HD-1', 'Xác định 12 tháng', 'Hiệu lực', '', '', '2026-11-01', 15000000, ''], $row);
+        $row = collect($exp->json('rows'))->first(fn ($r) => $r[0] === 'HD-1');
+        $this->assertSame(['HD-1', '', '', 'NV1', 'Nguyễn Văn A', 'Kế toán', 'Tài chính', '', '', '', '', '2026-11-01', '', 'Hiệu lực', '', '', '', 15000000], $row);
 
         // Staff đã gắn hồ sơ: không có contracts.view → không xuất được; HR quản lý mới nhập được.
         $staff = User::factory()->role('staff')->create(['employee_id' => $a->id]);
         $this->actingAs($staff)->getJson('/api/excel/contracts/export')->assertForbidden();
         $mgr = $this->userWithPerms(['contracts.view', 'contracts.create', 'contracts.edit'], 'manager');
-        $this->actingAs($mgr)->postJson('/api/excel/contracts/import', $this->payload([['B', 'HD-9']], ['Nhân sự (họ tên) *', 'Số hợp đồng']))
+        $this->actingAs($mgr)->postJson('/api/excel/contracts/import', $this->payload([['B', 'HD-9']], ['Emp Name *', 'Contract Number']))
             ->assertStatus(422);
         $this->assertSame(0, Contract::where('contract_no', 'HD-9')->count());
         $mgr->update(['employee_id' => $a->id]);
         $this->actingAs($mgr->fresh())->getJson('/api/excel/contracts/export')->assertOk()->assertJsonCount(1, 'rows');
+    }
+
+    public function test_contracts_export_columns_round_trip_and_ignored_employee_cells(): void
+    {
+        $a = Employee::create(['full_name' => 'Nguyễn Văn A', 'employee_code' => 'NV1', 'title' => 'Kế toán', 'department' => 'Tài chính']);
+        $orig = Contract::create([
+            'employee_id' => $a->id, 'contract_no' => 'HD-5', 'doc_date' => '2026-09-30', 'doc_name' => 'Contract 1 (Resign)',
+            'category' => 'Labor', 'pic' => 'Chị Hoa', 'doc_seg' => 'HCM', 'start_date' => '2026-10-01', 'end_date' => '2027-09-30',
+            'signed_date' => '2026-09-29', 'status' => 'progress', 'received_date' => '2026-10-02', 'contract_title' => 'Accountant',
+            'contract_dept' => 'Finance', 'base_salary' => 20000000,
+        ]);
+        $this->actingAs($this->hr());
+
+        $exp = $this->getJson('/api/excel/contracts/export')->assertOk();
+        $headers = $exp->json('headers');
+        $this->assertSame(['Contract Number', 'Doc.Date', 'Doc.Name', 'Emp Code', 'Emp Name', 'Title', 'Department', 'Catogories', 'PIC',
+            'Doc.Seg', 'Contract Start', 'Contract End', 'Contract Sign', 'Contract Status', 'Contract Receive', 'Contract Title',
+            'Contract Dept', 'Amount'], $headers);
+        $this->assertSame([['HD-5', '2026-09-30', 'Contract 1 (Resign)', 'NV1', 'Nguyễn Văn A', 'Kế toán', 'Tài chính', 'Labor', 'Chị Hoa',
+            'HCM', '2026-10-01', '2027-09-30', '2026-09-29', 'Progress', '2026-10-02', 'Accountant', 'Finance', 20000000]], $exp->json('rows'));
+
+        // Nhập lại đúng file vừa xuất: không chống trùng → thêm một dòng giống hệt.
+        $this->postJson('/api/excel/contracts/import', $this->payload($exp->json('rows'), $headers))->assertOk()
+            ->assertJsonPath('inserted', 1)->assertJsonPath('updated', 0);
+        $keys = ['employee_id', 'contract_no', 'doc_date', 'doc_name', 'category', 'pic', 'doc_seg', 'start_date', 'end_date', 'signed_date',
+            'status', 'received_date', 'contract_title', 'contract_dept', 'base_salary'];
+        $copy = Contract::where('id', '!=', $orig->id)->sole();
+        $this->assertSame(Arr::only($orig->fresh()->toArray(), $keys), Arr::only($copy->toArray(), $keys));
+        $this->assertSame('progress', $copy->status);
+
+        // Emp Code/Title/Department trong file lệch hồ sơ: không lỗi, không sửa nhân sự.
+        $row = ['HD-6', null, null, 'SAI-MA', 'Nguyễn Văn A', 'Giám đốc', 'Phòng khác', null, null, null, null, null, null, 'Progress', null, null, null, null];
+        $this->postJson('/api/excel/contracts/preview', $this->payload([$row], $headers))->assertOk()
+            ->assertJsonPath('valid', 1)->assertJsonPath('error_count', 0);
+        $this->postJson('/api/excel/contracts/import', $this->payload([$row], $headers))->assertOk()->assertJsonPath('inserted', 1);
+        $c6 = Contract::where('contract_no', 'HD-6')->sole();
+        $this->assertSame([$a->id, 'progress'], [$c6->employee_id, $c6->status]);
+        $a->refresh();
+        $this->assertSame(['NV1', 'Kế toán', 'Tài chính'], [$a->employee_code, $a->title, $a->department]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\EmployeeDocument;
+use App\Models\HrPost;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -137,6 +138,44 @@ final class HrDocFiles
             return true;
         }
         $prefix = $employeeId.'/contracts/';
+        if (str_contains($filePath, '..') || ! str_starts_with($filePath, $prefix)) {
+            return true;
+        }
+        $p = self::ROOT.'/'.$filePath;
+        $disk = Storage::disk(self::DISK);
+
+        return ! $disk->exists($p) || $disk->delete($p);
+    }
+
+    /** Lưu file đính kèm chính sách/thông báo; trả file_path tương đối trong hr-docs. */
+    public function storePost(string $postId, UploadedFile $file): string
+    {
+        $this->assertContractAcceptable($file);
+        $name = ((int) floor(microtime(true) * 1000)).'-'.self::safeName($file->getClientOriginalName());
+        Storage::disk(self::DISK)->putFileAs(self::ROOT.'/posts/'.$postId, $file, $name);
+
+        return 'posts/'.$postId.'/'.$name;
+    }
+
+    /** Đường dẫn file post trên đĩa, hoặc null nếu không hợp lệ. */
+    public function diskPathPost(HrPost $post): ?string
+    {
+        $p = (string) $post->file_path;
+        $prefix = 'posts/'.$post->id.'/';
+        if ($p === '' || str_contains($p, '..') || str_contains($p, '\\') || ! str_starts_with($p, $prefix)) {
+            return null;
+        }
+
+        return self::ROOT.'/'.$p;
+    }
+
+    /** Xoá một file post theo file_path đã lưu. */
+    public function deletePostPath(string $postId, ?string $filePath): bool
+    {
+        if ($filePath === null || $filePath === '') {
+            return true;
+        }
+        $prefix = 'posts/'.$postId.'/';
         if (str_contains($filePath, '..') || ! str_starts_with($filePath, $prefix)) {
             return true;
         }

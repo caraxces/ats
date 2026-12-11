@@ -13,7 +13,8 @@ export async function renderPublicForms({ params }) {
     return;
   }
   const draw = (code) => {
-    const f = forms.find((x) => x.code === code) || forms[0];
+    // Link gửi nhân viên dùng mã ngắn: /bai-kiem-tra?form=F.02
+    const f = forms.find((x) => x.code === code || (code && x.code.includes(`-${code}-`))) || forms[0];
     root.innerHTML = `<div class="auth-card pf">
       <h1>HELIDIRECT</h1>
       <div class="brandsub" style="margin:0 0 18px;padding:0;border:0">Bài kiểm tra & biểu mẫu nhân sự mới</div>

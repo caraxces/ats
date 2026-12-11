@@ -61,10 +61,58 @@ class JobsTest extends TestCase
 
     public function test_drawer_save_sends_every_field_including_title(): void
     {
-        // Drawer gửi cả form (có title): trước đây quy tắc "sometimes|required" viết sai làm PATCH này lỗi 500.
         $job = JobOpening::create(['title' => 'Kế toán']);
         $this->actingAs($this->hr())->patchJson("/api/jobs/{$job->id}", ['title' => 'Kế toán tổng hợp', 'headcount' => 2])
             ->assertOk()->assertJsonPath('data.title', 'Kế toán tổng hợp');
         $this->patchJson("/api/jobs/{$job->id}", ['title' => ''])->assertStatus(422)->assertJsonValidationErrors('title');
+    }
+
+    public function test_position_code_is_generated_and_is_open_follows_status(): void
+    {
+        $res = $this->actingAs($this->hr())->postJson('/api/jobs', [
+            'title' => 'Thử nghiệm',
+            'dept_code' => 'ACC',
+            'position_no' => '09',
+            'level_code' => 'S',
+            'position_status' => 'Closed',
+        ])->assertCreated();
+
+        $this->assertSame('ACC-JD-09.S', $res->json('data.position_code'));
+        $this->assertFalse($res->json('data.is_open'));
+
+        $job = JobOpening::find($res->json('data.id'));
+        $this->actingAs($this->hr())->patchJson("/api/jobs/{$job->id}", ['position_status' => 'Open'])
+            ->assertOk()->assertJsonPath('data.is_open', true);
+        // Active = vị trí đang có người làm, không phải tin tuyển dụng.
+        $this->actingAs($this->hr())->patchJson("/api/jobs/{$job->id}", ['position_status' => 'Active'])
+            ->assertOk()->assertJsonPath('data.is_open', false);
+    }
+
+    public function test_position_code_unique(): void
+    {
+        JobOpening::create(['title' => 'A', 'position_code' => 'X-JD-01.M']);
+        $this->actingAs($this->hr())->postJson('/api/jobs', [
+            'title' => 'B',
+            'position_code' => 'X-JD-01.M',
+        ])->assertStatus(422)->assertJsonValidationErrors('position_code');
+    }
+
+    public function test_migration_seeds_position_catalog(): void
+    {
+        JobOpening::seedPositionCatalog();
+        $this->assertSame(count(JobOpening::positionCatalogRows()), JobOpening::whereNotNull('position_code')->count());
+        $this->assertTrue(JobOpening::where('position_code', 'TSD-JD-03.M-IT')->exists());
+        $this->assertTrue(JobOpening::where('position_code', 'BUD-JD-07.S-WH')->where('position_status', 'Closed')->where('is_open', false)->exists());
+        $closed = JobOpening::where('position_code', 'BUD-JD-07.S-WH')->first();
+        $this->assertSame('2025-10-01', $closed->ended_on->format('Y-m-d'));
+    }
+
+    public function test_list_follows_hr_department_order_and_uncoded_jobs_last(): void
+    {
+        foreach ([['Tin tuyển cũ', null], ['Kế toán', 'ACC'], ['Giám đốc', 'BOD'], ['Nhân sự', 'HRD']] as [$t, $d]) {
+            JobOpening::create(['title' => $t, 'dept_code' => $d]);
+        }
+        $titles = collect($this->actingAs($this->hr())->getJson('/api/jobs')->assertOk()->json('data'))->pluck('title')->all();
+        $this->assertSame(['Giám đốc', 'Nhân sự', 'Kế toán', 'Tin tuyển cũ'], $titles);
     }
 }

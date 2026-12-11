@@ -34,7 +34,7 @@ export async function renderLeave(view, toolbar) {
   consumeGoogleReturn(); // quay về từ màn hình cấp quyền Google (đồng bộ Sheet)
   let st = null; // payload GET /api/leave-requests
   let q = '';
-  let tab = null; // queue | all | sheet
+  let tab = null; // queue | all | annual | sheet
   const f = { status: '', month: '', dept: '', type: '', source: '' };
 
   const load = async () => {
@@ -52,7 +52,7 @@ export async function renderLeave(view, toolbar) {
       ${st.can.balances ? '<button class="btn" id="lvBal">Hạn mức phép</button>' : ''}
       ${st.can.create ? '<button class="btn primary" id="lvNew">+ Đơn nghỉ</button>' : ''}
       ${xlsxBar('leave', { module: 'leave', importable: false })}`;
-    $('lvQ').oninput = (e) => { q = e.target.value; if (tab !== 'sheet') draw(); };
+    $('lvQ').oninput = (e) => { q = e.target.value; if (tab === 'queue' || tab === 'all') draw(); };
     if ($('lvNew')) $('lvNew').onclick = () => leaveForm(st, null, load);
     if ($('lvBal')) $('lvBal').onclick = () => balanceEditor(st);
     if ($('lvTypes')) $('lvTypes').onclick = () => typesEditor(load);
@@ -110,12 +110,17 @@ export async function renderLeave(view, toolbar) {
       <div class="subnav lv-tabs">
         ${st.can.approve ? `<button data-tab="queue" class="${tab === 'queue' ? 'on' : ''}">Chờ tôi duyệt (${st.queue.length})</button>` : ''}
         <button data-tab="all" class="${tab === 'all' ? 'on' : ''}">Tất cả đơn (${st.data.length})</button>
+        <button data-tab="annual" class="${tab === 'annual' ? 'on' : ''}">Tổng hợp phép năm</button>
         ${st.can.sheet ? `<button data-tab="sheet" class="${tab === 'sheet' ? 'on' : ''}">Đồng bộ Google Form</button>` : ''}
       </div>
       <div id="lvBody"></div>`;
     view.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; draw(); }; });
+    // Tab tổng hợp có ô tìm và nút xuất riêng.
+    if ($('lvQ')) $('lvQ').hidden = tab === 'annual';
+    toolbar.querySelectorAll('.xlsx-bar').forEach((b) => { b.style.display = tab === 'annual' ? 'none' : ''; });
     const body = $('lvBody');
     if (tab === 'sheet') return renderSheetPanel(body, load);
+    if (tab === 'annual') return renderAnnualPanel(body, st.year);
 
     const src = tab === 'queue' ? st.queue : st.data;
     const rows = src.filter(hit);
@@ -621,4 +626,93 @@ function balanceImport(c) {
     $('biApply').onclick = () => run(true, $('biApply'));
   });
   $('biLoad').onclick = () => run(false, $('biLoad'));
+}
+
+/* ---------- Tổng hợp phép năm: nguyên bảng tab "Annual Leave <năm>" của Google Sheet ---------- */
+
+const ls = { year: null, q: '', dept: '' };
+const lsCol = (cols, re) => cols.findIndex((c) => re.test(String(c).trim().toLowerCase()));
+
+async function renderAnnualPanel(host, nowYear) {
+  ls.year ??= nowYear;
+  const year = ls.year;
+  host.innerHTML = '<p class="empty">Đang tải...</p>';
+  let r;
+  try { r = await get('/api/leave-summary' + qs({ year })); } catch (err) {
+    if (host.isConnected && year === ls.year) host.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+    return;
+  }
+  if (!host.isConnected || year !== ls.year) return; // đã chuyển tab / đổi năm khi đang tải
+  drawAnnual(host, r, nowYear);
+}
+
+function drawAnnual(host, r, nowYear) {
+  const cols = r.columns || [];
+  const nameCol = lsCol(cols, /^employee name/);
+  const deptCol = lsCol(cols, /^(dept|department|bộ phận|phòng ban)$/);
+  const depts = deptCol < 0 ? [] : [...new Set(r.rows.map((x) => x.cells[deptCol]).filter(Boolean))].sort();
+  if (ls.dept && !depts.includes(ls.dept)) ls.dept = '';
+  const at = r.fetched_at ? dmyhm(new Date(r.fetched_at).toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).replace(' ', 'T')) : '';
+
+  host.innerHTML = `<div class="ls-bar">
+      <label class="lv-f"><span>Năm</span><select id="lsYear">${[nowYear, nowYear - 1].map((y) => `<option value="${y}"${y === ls.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+      <label class="lv-f ls-q"><span>Tìm</span><input type="search" id="lsQ" placeholder="Mã hoặc tên nhân sự" value="${esc(ls.q)}"></label>
+      ${deptCol >= 0 ? `<label class="lv-f"><span>Dept</span><select id="lsDept"><option value="">Tất cả</option>
+        ${depts.map((x) => `<option value="${esc(x)}"${x === ls.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+      <span class="spacer"></span>
+      <div class="ls-side">
+        ${at ? `<span class="meta">Cập nhật lúc ${esc(at)}</span>` : ''}
+        ${r.can_refresh ? '<button class="btn sm" id="lsRefresh">Tải lại từ Sheet</button>' : ''}
+        ${cols.length ? '<button class="btn sm" id="lsExport">Xuất Excel</button>' : ''}
+      </div>
+    </div>
+    ${r.error && r.can_refresh ? `<div class="msg err">${esc(r.error)}</div>` : ''}
+    <div id="lsTbl"></div>`;
+
+  const drawTable = () => {
+    const box = $('lsTbl');
+    if (!cols.length) { box.innerHTML = r.error && r.can_refresh ? '' : '<div class="empty">Chưa có dữ liệu.</div>'; return; }
+    const s = ls.q.toLowerCase().trim();
+    const rows = r.rows.filter((x) => (!s || `${x.cells[0] || ''} ${nameCol >= 0 ? x.cells[nameCol] || '' : ''}`.toLowerCase().includes(s))
+      && (!ls.dept || x.cells[deptCol] === ls.dept));
+    if (!rows.length) { box.innerHTML = `<div class="empty">${r.rows.length ? 'Không có dòng phù hợp.' : 'Không có dòng nào trong phạm vi của bạn.'}</div>`; return; }
+    const cls = (i) => (r.numeric?.[i] ? ' class="ls-num"' : '');
+    box.innerHTML = `<div class="tbl-wrap ls-wrap"><table class="grid ls-table"><thead><tr>${cols.map((c, i) => `<th${cls(i)}>${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((x) => `<tr>${cols.map((_, i) => {
+        const v = x.cells[i] ?? '';
+        return i === nameCol && x.employee_id && v
+          ? `<td><a href="/people?id=${encodeURIComponent(x.employee_id)}" data-link>${esc(v)}</a></td>`
+          : `<td${cls(i)}>${esc(v)}</td>`;
+      }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  };
+  drawTable();
+
+  $('lsYear').onchange = (e) => { ls.year = Number(e.target.value); renderAnnualPanel(host, nowYear); };
+  $('lsQ').oninput = (e) => { ls.q = e.target.value; drawTable(); };
+  if ($('lsDept')) $('lsDept').onchange = (e) => { ls.dept = e.target.value; drawTable(); };
+  if ($('lsRefresh')) {
+    $('lsRefresh').onclick = () => submitting($('lsRefresh'), async () => {
+      try {
+        const res = await post('/api/leave-summary/refresh', { year: ls.year });
+        toast(res.message);
+        if (host.isConnected) drawAnnual(host, res, nowYear);
+      } catch (err) {
+        errToast(err);
+        if (err.body?.needs_reconnect && await confirmBox('Kết nối Google', 'Tài khoản đồng bộ cần kết nối lại Google (quyền Sheets). Mở trang kết nối?', { ok: 'Kết nối' })) connectGoogle(['sheets'], '/leave');
+      }
+    });
+  }
+  if ($('lsExport')) {
+    $('lsExport').onclick = () => submitting($('lsExport'), async () => {
+      try {
+        const [XLSX, data] = await Promise.all([import('../vendor/xlsx-0.20.3.mjs'), get('/api/leave-summary/export' + qs({ year: ls.year }))]);
+        const ws = XLSX.utils.aoa_to_sheet([data.headers, ...data.rows]);
+        ws['!cols'] = data.headers.map((h) => ({ wch: Math.min(38, Math.max(10, String(h).length + 4)) }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, data.sheet);
+        XLSX.writeFile(wb, data.filename);
+        toast(`Đã xuất ${data.rows.length} dòng`);
+      } catch (err) { errToast(err); }
+    });
+  }
 }

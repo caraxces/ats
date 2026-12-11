@@ -10,6 +10,7 @@ import * as newhire from './newhire.js';
 import * as org from './org.js';
 import * as people from './people.js';
 import * as pipeline from './pipeline.js';
+import * as posts from './posts.js';
 import * as schedule from './schedule.js';
 import * as settings from './settings.js';
 
@@ -23,5 +24,7 @@ export const SCREENS = {
   org: { render: org.renderOrg, ready: org.READY },
   leave: { render: leave.renderLeave, ready: leave.READY },
   mail: { render: mail.renderMail, ready: mail.READY },
+  policies: { render: posts.renderPolicies, ready: posts.READY },
+  notices: { render: posts.renderNotices, ready: posts.READY },
   settings: { render: settings.renderSettings, ready: true },
 };

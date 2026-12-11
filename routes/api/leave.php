@@ -7,6 +7,7 @@
 
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
+use App\Http\Controllers\Api\LeaveSummaryController;
 use App\Http\Controllers\Api\LeaveTypeController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,10 @@ Route::delete('leave-requests/{leaveRequest}', [LeaveController::class, 'destroy
 
 Route::get('leave-balances', [LeaveBalanceController::class, 'index'])->middleware('perm:leave,view');
 Route::put('leave-balances', [LeaveBalanceController::class, 'update'])->middleware('perm:leave,edit');
+
+Route::get('leave-summary', [LeaveSummaryController::class, 'index'])->middleware('perm:leave,view');
+Route::post('leave-summary/refresh', [LeaveSummaryController::class, 'refresh'])->middleware(['perm:leave,edit', 'throttle:12,1,leave-summary-refresh']);
+Route::get('leave-summary/export', [LeaveSummaryController::class, 'export'])->middleware('perm:leave,view');
 
 // Danh mục loại nghỉ: ai cũng đọc được (app cũ: leave_types_read = true).
 Route::get('leave-types', [LeaveTypeController::class, 'index']);

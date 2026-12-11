@@ -22,6 +22,8 @@ export const VIEWS = [
   { key: 'people', path: '/people', label: 'Hồ sơ nhân sự', roles: ALL },
   { key: 'org', path: '/org', label: 'Sơ đồ tổ chức', roles: ALL },
   { key: 'leave', path: '/leave', label: 'Nghỉ phép', roles: ALL },
+  { key: 'policies', path: '/policies', label: 'Chính sách', roles: ALL },
+  { key: 'notices', path: '/notices', label: 'Thông báo', roles: ALL },
   { key: 'mail', path: '/mail', label: 'Thư & Email', roles: MGR },
   { key: 'settings', path: '/settings', label: 'Phân quyền', roles: HR },
 ];

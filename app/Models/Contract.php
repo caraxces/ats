@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Arr;
 
 /** Hợp đồng lao động (chỉ HR; nhân sự đã gắn tài khoản xem được hợp đồng của chính mình). */
 class Contract extends Model
@@ -27,11 +28,19 @@ class Contract extends Model
     public const STATUSES = [
         'draft' => 'Nháp',
         'active' => 'Hiệu lực',
+        'progress' => 'Progress',
         'expired' => 'Hết hạn',
         'terminated' => 'Đã chấm dứt',
     ];
 
-    protected $fillable = ['employee_id', 'contract_no', 'type', 'start_date', 'end_date', 'signed_date', 'base_salary', 'status', 'file_path', 'file_name', 'file_uploaded_at', 'note'];
+    /** Cột suy ra từ employee khi xuất Excel — bỏ qua khi Importer::write() nạp lại. */
+    public const IMPORT_IGNORED = ['emp_code', 'emp_title', 'emp_department'];
+
+    protected $fillable = [
+        'employee_id', 'contract_no', 'doc_date', 'doc_name', 'type', 'category', 'pic', 'doc_seg',
+        'start_date', 'end_date', 'signed_date', 'received_date', 'contract_title', 'contract_dept',
+        'base_salary', 'status', 'file_path', 'file_name', 'file_uploaded_at', 'note',
+    ];
 
     protected $hidden = ['file_path'];
 
@@ -40,10 +49,16 @@ class Contract extends Model
     protected function casts(): array
     {
         return [
-            'start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d', 'signed_date' => 'date:Y-m-d',
+            'doc_date' => 'date:Y-m-d', 'start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d',
+            'signed_date' => 'date:Y-m-d', 'received_date' => 'date:Y-m-d',
             'base_salary' => 'integer',
             'file_uploaded_at' => 'datetime',
         ];
+    }
+
+    public function fill(array $attributes): static
+    {
+        return parent::fill(Arr::except($attributes, self::IMPORT_IGNORED));
     }
 
     /** Có file đính kèm trên kho (không lộ file_path ra JSON). */
