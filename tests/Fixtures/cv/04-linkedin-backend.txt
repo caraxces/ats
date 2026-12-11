@@ -1,0 +1,34 @@
+Page 1 of 2
+Minh Duc Nguyen
+Backend Engineer at FPT Software
+
+Contact
+Email: duc.nguyen.dev@example.com
+Phone: 84 936 555 111
+Location: Ha Noi, Vietnam
+
+Summary
+Backend engineer focused on building scalable microservices and cloud-native applications for enterprise clients.
+
+Experience
+FPT Software — Backend Engineer, 06/2021 - Present
+- Design and maintain Java Spring Boot microservices serving 2M daily requests.
+- Deploy containerized workloads on AWS with Docker and Kubernetes.
+Nashtech — Junior Developer, 07/2018 - 05/2021
+- Built REST APIs and optimized SQL queries for logistics platforms.
+
+Education
+09/2014 - 06/2018: Hanoi University of Science and Technology - Computer Science
+
+Skills
+SQL, Java, Docker, Kubernetes, AWS, Git
+
+Certifications
+2023: AWS Certified Solutions Architect - Associate
+
+Languages
+Vietnamese, English
+
+Interests
+Badminton, chess, open-source contribution
+Page 2 of 2

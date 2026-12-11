@@ -8,6 +8,9 @@ use Illuminate\Support\Collection;
 /** Định nghĩa một loại dữ liệu nhập/xuất Excel (tương ứng một mục trong SHEETS của app cũ). */
 abstract class Sheet
 {
+    /** Mã dùng trong URL /api/excel/{entity}/… (vd "jobs", "employees"). */
+    abstract public static function entity(): string;
+
     /** Nhãn hiển thị, tên sheet khi xuất. */
     abstract public function label(): string;
 

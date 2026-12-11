@@ -1,0 +1,8 @@
+Vị trí ứng tuyển: Data Analyst
+Điện thoại: 0933 555 666
+Email: nguyenvana@example.com
+KINH NGHIỆM
+01/2023 - nay: Data Analyst - Công ty TNHH DataHouse
+- Xử lý dữ liệu bán hàng với SQL và Power BI.
+KỸ NĂNG
+SQL, Power BI, Excel

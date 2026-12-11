@@ -1,0 +1,29 @@
+RESUME
+
+Full name: John Carter
+Phone: +84 905 678 901
+Email: john.carter.vn@example.com
+Address: Thao Dien, Thu Duc City, Ho Chi Minh City
+Date of birth: 09/01/1988
+
+Current position: Sales Manager
+Current company: CBRE Vietnam
+
+PROFILE
+7+ years of experience in real estate sales, leading a team of 6 agents closing residential and office leasing deals across Ho Chi Minh City.
+
+EDUCATION
+09/2006 - 06/2010: University of Economics Ho Chi Minh City - Business Administration
+
+SKILLS
+Salesforce, Excel
+
+CERTIFICATIONS
+2021: Real Estate Broker License (Vietnam)
+2019: Salesforce Sales Cloud Consultant
+
+LANGUAGES
+English (native), Vietnamese (conversational)
+
+INTERESTS
+Golf, tennis, motorbike touring

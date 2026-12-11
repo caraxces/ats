@@ -1,0 +1,119 @@
+<?php
+
+namespace Tests\Feature\People;
+
+use App\Models\AuditLog;
+use App\Models\Contract;
+use App\Models\Employee;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Hợp đồng lao động + selftest D4, D5. */
+class ContractsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function hr(): User
+    {
+        return User::factory()->role('hr')->create();
+    }
+
+    public function test_d4_create_with_defaults_and_order(): void
+    {
+        $e = Employee::create(['full_name' => 'Nguyễn Văn A']);
+        $this->actingAs($this->hr());
+        $end = now('Asia/Ho_Chi_Minh')->addDays(20)->toDateString();
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'contract_no' => 'HD-2026-001', 'end_date' => $end, 'base_salary' => 15000000])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'thu_viec')
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.end_date', $end)
+            ->assertJsonPath('data.base_salary', 15000000)
+            ->assertJsonPath('data.employee.full_name', 'Nguyễn Văn A');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'type' => 'khong_xd', 'end_date' => null])->assertCreated();
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'type' => 'xd_12', 'end_date' => '2026-01-31'])->assertCreated();
+
+        // Hết hạn gần nhất trước, "không xác định" cuối.
+        $this->assertSame(['xd_12', 'thu_viec', 'khong_xd'], collect($this->getJson('/api/contracts')->assertOk()->json('data'))->pluck('type')->all());
+        $this->assertTrue(AuditLog::where('action', 'contracts.create')->exists());
+    }
+
+    public function test_d5_invalid_status_type_and_employee_required(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $this->actingAs($this->hr());
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'status' => 'lost'])->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'type' => 'xd_36'])->assertStatus(422)->assertJsonValidationErrors('type');
+        $this->postJson('/api/contracts', ['type' => 'xd_12'])->assertStatus(422)->assertJsonPath('errors.employee_id.0', 'Chọn nhân sự.');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'base_salary' => 'abc'])->assertStatus(422)->assertJsonValidationErrors('base_salary');
+    }
+
+    public function test_update_and_delete(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $c = Contract::create(['employee_id' => $e->id]);
+        $this->actingAs($this->hr());
+        $this->patchJson("/api/contracts/{$c->id}", ['status' => 'terminated', 'end_date' => ''])
+            ->assertOk()->assertJsonPath('data.status', 'terminated')->assertJsonPath('data.end_date', null);
+        $this->deleteJson("/api/contracts/{$c->id}")->assertNoContent();
+        $this->assertNull(Contract::find($c->id));
+        $this->assertTrue(AuditLog::where('action', 'contracts.delete')->where('subject_id', $c->id)->exists());
+    }
+
+    public function test_patch_with_employee_present_or_empty(): void
+    {
+        $a = Employee::create(['full_name' => 'A']);
+        $b = Employee::create(['full_name' => 'B']);
+        $c = Contract::create(['employee_id' => $a->id]);
+        $this->actingAs($this->hr());
+        $this->patchJson("/api/contracts/{$c->id}", ['employee_id' => $b->id, 'type' => 'xd_24', 'status' => 'draft'])
+            ->assertOk()->assertJsonPath('data.employee_id', $b->id)->assertJsonPath('data.type', 'xd_24');
+        $this->patchJson("/api/contracts/{$c->id}", ['employee_id' => ''])
+            ->assertStatus(422)->assertJsonPath('errors.employee_id.0', 'Chọn nhân sự.');
+        $this->patchJson("/api/contracts/{$c->id}", ['type' => ''])->assertStatus(422)->assertJsonValidationErrors('type');
+        $this->assertSame($b->id, $c->fresh()->employee_id);
+    }
+
+    public function test_staff_sees_only_own_contract_and_cannot_write(): void
+    {
+        $me = Employee::create(['full_name' => 'Tôi']);
+        $other = Employee::create(['full_name' => 'Người khác']);
+        $mine = Contract::create(['employee_id' => $me->id]);
+        $theirs = Contract::create(['employee_id' => $other->id]);
+
+        // Ma trận mặc định: staff không có contracts.view, nhưng RLS contracts_self_read vẫn cho xem của mình.
+        $staff = User::factory()->role('staff')->create(['employee_id' => $me->id]);
+        $this->actingAs($staff);
+        $this->assertSame([$mine->id], collect($this->getJson('/api/contracts')->assertOk()->json('data'))->pluck('id')->all());
+        $this->getJson("/api/contracts/{$mine->id}")->assertOk();
+        $this->getJson("/api/contracts/{$theirs->id}")->assertNotFound();
+        $this->patchJson("/api/contracts/{$mine->id}", ['base_salary' => 99])->assertForbidden();
+        $this->postJson('/api/contracts', ['employee_id' => $me->id])->assertForbidden();
+
+        // Chưa gắn hồ sơ nhân sự: danh sách rỗng (không lỗi).
+        $this->actingAs(User::factory()->role('staff')->create());
+        $this->getJson('/api/contracts')->assertOk()->assertJsonCount(0, 'data');
+
+        // Quản lý có quyền contracts.* trong ma trận nhưng không phải HR: không thấy, không ghi được.
+        $mgr = $this->userWithPerms(['contracts.view', 'contracts.create', 'contracts.edit', 'contracts.delete'], 'manager');
+        $this->actingAs($mgr)->getJson('/api/contracts')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/contracts', ['employee_id' => $me->id])->assertForbidden()->assertJsonPath('code', 'forbidden');
+        $this->deleteJson("/api/contracts/{$theirs->id}")->assertForbidden();
+    }
+
+    public function test_hr_needs_matrix_perms(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $c = Contract::create(['employee_id' => $e->id]);
+        $hr = $this->userWithPerms(['contracts.view'], 'hr');
+        $this->actingAs($hr)->getJson('/api/contracts')->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson('/api/contracts', ['employee_id' => $e->id])->assertForbidden();
+        $this->patchJson("/api/contracts/{$c->id}", ['note' => 'x'])->assertForbidden();
+        $this->deleteJson("/api/contracts/{$c->id}")->assertForbidden();
+
+        // HR không có contracts.view: chỉ còn phạm vi "của chính mình".
+        $hrNoView = $this->userWithPerms(['contracts.create'], 'hr');
+        $this->actingAs($hrNoView)->getJson('/api/contracts')->assertOk()->assertJsonCount(0, 'data');
+    }
+}

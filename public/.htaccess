@@ -1,3 +1,10 @@
+# LiteSpeed trả .mjs là text/plain. Kèm X-Content-Type-Options: nosniff
+# trình duyệt chặn worker pdf.js, nên mọi CV PDF không rút được chữ.
+<IfModule mod_mime.c>
+    AddType application/javascript .mjs
+    AddType application/javascript .js
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes

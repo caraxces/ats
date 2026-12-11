@@ -1,16 +1,16 @@
 /* Phiên đăng nhập hiện tại: user, vai trò, ma trận quyền (nạp từ /api/me). */
 import { get } from './api.js';
 
-export const session = { me: null, perms: {}, role: null, twoFactorRequired: false, catalog: null };
+export const session = { me: null, perms: {}, role: null, catalog: null };
 
 export async function loadSession() {
   try {
     const r = await get('/api/me', { quiet401: true });
-    Object.assign(session, { me: r.user, perms: r.perms, role: r.role, twoFactorRequired: r.two_factor_required, catalog: r.catalog });
+    Object.assign(session, { me: r.user, perms: r.perms, role: r.role, catalog: r.catalog });
     return true;
   } catch (e) {
     if (e.status === 401) {
-      Object.assign(session, { me: null, perms: {}, role: null, twoFactorRequired: false });
+      Object.assign(session, { me: null, perms: {}, role: null });
       return false;
     }
     throw e;

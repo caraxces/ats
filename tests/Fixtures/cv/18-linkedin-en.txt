@@ -1,0 +1,42 @@
+Page 1 of 2
+Minh Anh Tran
+Senior Data Analyst · Nielsen Vietnam
+Ho Chi Minh City, Vietnam
+
+Contact
+minhanh.tran@example.com
+www.linkedin.com/in/minhanh-tran
++84 909 888 777
+
+Top Skills
+SQL
+Tableau
+Data Analysis
+
+Languages
+English (Professional Working)
+Vietnamese (Native)
+
+Certifications
+Google Data Analytics
+
+Summary
+Data analyst turning survey data into business insights for FMCG clients.
+
+Experience
+Nielsen Vietnam
+Senior Data Analyst
+April 2021 - Present (5 years 7 months)
+Ho Chi Minh City, Vietnam
+- Build brand tracking dashboards in Tableau.
+Kantar
+Data Analyst
+June 2018 - March 2021 (2 years 10 months)
+Ho Chi Minh City, Vietnam
+- Processed consumer panel data with SQL.
+
+Education
+Foreign Trade University
+Bachelor of Economics
+2014 - 2018
+Page 2 of 2

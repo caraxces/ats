@@ -2,6 +2,7 @@
 
 namespace App\Excel;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -123,6 +124,17 @@ final class Importer
             }
         }
 
+        try {
+            return $this->write($rows, $model, $defaults);
+        } catch (QueryException $e) {
+            report($e);
+            // Vd trùng mã nhân viên, khoá ngoại không hợp lệ — transaction đã huỷ, không dòng nào được ghi.
+            throw new ImportError('Không ghi được dữ liệu (trùng khoá hoặc liên kết không hợp lệ). Không dòng nào được nhập; kiểm tra lại file.');
+        }
+    }
+
+    private function write(array $rows, string $model, array $defaults): array
+    {
         return DB::transaction(function () use ($rows, $model, $defaults) {
             $byKey = [];
             foreach ($model::query()->get() as $m) {

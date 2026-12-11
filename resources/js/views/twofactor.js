@@ -42,46 +42,68 @@ export async function runTwoFactorSetup(host, { onDone, intro = '' } = {}) {
   host.innerHTML = '<div class="empty">Đang chuẩn bị…</div>';
   if (!(await ensurePasswordConfirmed(host))) return;
 
-  await post('/user/two-factor-authentication');
-  const [qr, key] = await Promise.all([get('/user/two-factor-qr-code'), get('/user/two-factor-secret-key')]);
+  // Secret giữ nguyên giữa các lần mở trang (đã quét rồi thì chỉ cần nhập mã); force = tạo secret mới.
+  const showQr = async (force = false) => {
+    await post('/user/two-factor-authentication', force ? { force: true } : {});
+    const [qr, key] = await Promise.all([get('/user/two-factor-qr-code'), get('/user/two-factor-secret-key')]);
+    render(qr, key);
+  };
 
   // QR do Fortify sinh (SVG từ chính máy chủ), không chứa dữ liệu người dùng nhập.
-  host.innerHTML = `<form id="fSetup" class="panel" style="max-width:560px" novalidate>
-    <h4>Bật xác thực 2 bước</h4>
-    ${intro ? `<p class="meta">${esc(intro)}</p>` : ''}
-    <ol class="meta" style="padding-left:18px;margin:6px 0 4px">
-      <li>Mở ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator, 1Password…).</li>
-      <li>Quét mã QR, hoặc nhập khoá thủ công.</li>
-      <li>Nhập mã 6 số ứng dụng hiện ra.</li>
-    </ol>
-    <div class="qr"><div class="svg">${qr.svg}</div>
-      <div><div class="meta">Khoá thủ công</div><div class="code">${esc(key.secretKey)}</div></div></div>
-    <div class="field" style="max-width:220px"><label for="otp">Mã 6 số</label>
-      <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
-    <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="bSetup">Xác nhận & bật</button></div>
-    <div class="msg" id="mSetup"></div></form>`;
-  $('otp').focus();
+  const render = (qr, key) => {
+    host.innerHTML = `<form id="fSetup" class="panel" style="max-width:560px" novalidate>
+      <h4>Bật xác thực 2 bước</h4>
+      ${intro ? `<p class="meta">${esc(intro)}</p>` : ''}
+      <ol class="meta" style="padding-left:18px;margin:6px 0 4px">
+        <li>Mở ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator, 1Password…).</li>
+        <li>Quét mã QR, hoặc nhập khoá thủ công. Ứng dụng sẽ thêm mục <b>Helidirect HR</b>.</li>
+        <li>Nhập mã 6 số ứng dụng đang hiện (có dấu cách cũng được).</li>
+      </ol>
+      <div class="qr"><div class="svg">${qr.svg}</div>
+        <div><div class="meta">Khoá thủ công</div><div class="code">${esc(key.secretKey)}</div>
+          <div class="meta" style="margin-top:6px">Loại: theo thời gian (TOTP) · 6 số · 30 giây</div></div></div>
+      <div class="field" style="max-width:220px"><label for="otp">Mã 6 số</label>
+        <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123 456"></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="bSetup">Xác nhận & bật</button></div>
+      <div class="msg" id="mSetup"></div>
+      <details style="margin-top:10px" class="meta"><summary>Mã báo sai?</summary>
+        <ul style="padding-left:18px;margin:6px 0">
+          <li>Nhập mã <b>mới nhất</b> của mục Helidirect HR; mã đổi mỗi 30 giây.</li>
+          <li>Điện thoại phải để giờ <b>tự động</b> (Cài đặt → Ngày &amp; giờ). Lệch vài phút là mã sai.</li>
+          <li>Nếu đã quét một mã QR cũ hoặc xoá mất mục trong ứng dụng: bấm "Tạo mã QR mới", xoá mục cũ rồi quét lại.</li>
+        </ul>
+        <button type="button" class="btn sm" id="bNewQr">Tạo mã QR mới</button>
+      </details></form>`;
+    $('otp').focus();
+    $('bNewQr').onclick = () => submitting($('bNewQr'), () => showQr(true).catch((e) => setMsg($('mSetup'), e.message, 'err')));
 
-  $('fSetup').onsubmit = (e) => {
-    e.preventDefault();
-    submitting($('bSetup'), async () => {
-      try {
-        await post('/user/confirmed-two-factor-authentication', { code: $('otp').value.trim() });
-      } catch (err) {
-        return setMsg($('mSetup'), err.first('code') || 'Mã không đúng. Kiểm tra giờ trên điện thoại rồi thử mã mới.', 'err');
-      }
-      const codes = await get('/user/two-factor-recovery-codes');
-      await loadSession();
-      host.innerHTML = `<div class="panel" style="max-width:560px">
-        <h4>Đã bật xác thực 2 bước</h4>
-        <p class="meta">Đây là mã khôi phục của bạn. Chúng chỉ hiện đầy đủ lúc này.</p>
-        ${recoveryCodesHTML(codes)}
-        <label class="check-row"><input type="checkbox" id="saved"> Tôi đã lưu các mã này</label>
-        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="bDone" disabled>Tiếp tục</button></div></div>`;
-      $('saved').onchange = () => { $('bDone').disabled = !$('saved').checked; };
-      $('bDone').onclick = () => onDone?.();
-    });
+    $('fSetup').onsubmit = (e) => {
+      e.preventDefault();
+      submitting($('bSetup'), async () => {
+        const code = $('otp').value.replace(/\D+/g, '');
+        if (code.length !== 6) return setMsg($('mSetup'), 'Mã gồm đúng 6 chữ số.', 'err');
+        try {
+          await post('/user/confirmed-two-factor-authentication', { code });
+        } catch (err) {
+          $('otp').select();
+          return setMsg($('mSetup'), err.first('code') || err.message, 'err');
+        }
+        const codes = await get('/user/two-factor-recovery-codes');
+        await loadSession();
+        host.innerHTML = `<div class="panel" style="max-width:560px">
+          <h4>Đã bật xác thực 2 bước</h4>
+          <p class="meta">Từ lần đăng nhập sau, hệ thống hỏi thêm mã 6 số. Đây là mã khôi phục của bạn, dùng khi mất điện thoại.
+          Chúng chỉ hiện đầy đủ lúc này.</p>
+          ${recoveryCodesHTML(codes)}
+          <label class="check-row"><input type="checkbox" id="saved"> Tôi đã lưu các mã này</label>
+          <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="bDone" disabled>Tiếp tục</button></div></div>`;
+        $('saved').onchange = () => { $('bDone').disabled = !$('saved').checked; };
+        $('bDone').onclick = () => onDone?.();
+      });
+    };
   };
+
+  await showQr();
 }
 
 export async function disableTwoFactor(host) {

@@ -8,6 +8,20 @@ export default defineConfig({
             refresh: true,
         }),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                // ?url giữ đuôi .mjs (worker pdf.js). Đổi sang .js phòng máy chủ bỏ qua .htaccess.
+                assetFileNames(assetInfo) {
+                    const sourceName = assetInfo.names?.[0] || assetInfo.name || '';
+                    if (sourceName.endsWith('.mjs')) {
+                        return 'assets/[name]-[hash].js';
+                    }
+                    return 'assets/[name]-[hash][extname]';
+                },
+            },
+        },
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

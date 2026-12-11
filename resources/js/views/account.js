@@ -1,7 +1,8 @@
 /* Tài khoản của tôi: thông tin, đổi mật khẩu, xác thực 2 bước. */
 import { get, post, put } from '../core/api.js';
 import { $, esc, fmtDateTime, setMsg, showFieldErrors, submitting, toast } from '../core/dom.js';
-import { isAdmin, session } from '../core/session.js';
+import { consumeGoogleReturn, renderGooglePanel } from '../core/google.js';
+import { session } from '../core/session.js';
 import { disableTwoFactor, ensurePasswordConfirmed, recoveryCodesHTML, runTwoFactorSetup } from './twofactor.js';
 
 export function renderAccount(view) {
@@ -21,6 +22,8 @@ export function renderAccount(view) {
       <div class="meta">Tối thiểu 10 ký tự, không dùng mật khẩu đã bị lộ.</div>
       <div class="actions"><button class="btn primary" id="bPass">Đổi mật khẩu</button></div>
       <div class="msg" id="mPass"></div></form>
+
+    <div class="panel"><h4>Kết nối Google</h4><div id="gconn"><div class="meta">Đang tải…</div></div></div>
 
     <div class="panel"><h4>Xác thực 2 bước</h4><div id="tfa"></div></div>
   </div>`;
@@ -45,6 +48,8 @@ export function renderAccount(view) {
   };
 
   renderTwoFactorPanel($('tfa'));
+  consumeGoogleReturn();
+  renderGooglePanel($('gconn'));
 }
 
 function renderTwoFactorPanel(host) {
@@ -52,9 +57,9 @@ function renderTwoFactorPanel(host) {
   host.innerHTML = on
     ? `<p class="meta"><span class="tag ok">Đang bật</span> Mỗi lần đăng nhập cần thêm mã 6 số từ điện thoại.</p>
        <div class="row-actions"><button class="btn" id="bCodes">Xem / tạo lại mã khôi phục</button>
-       <button class="btn ${isAdmin() ? '' : 'danger'}" id="bOff">${isAdmin() ? 'Đổi sang điện thoại khác' : 'Tắt xác thực 2 bước'}</button></div>
+       <button class="btn danger" id="bOff">Tắt xác thực 2 bước</button></div>
        <div id="tfaBody" style="margin-top:12px"></div>`
-    : `<p class="meta"><span class="tag">Đang tắt</span> Nên bật để tài khoản an toàn hơn${isAdmin() ? ' (bắt buộc với quản trị viên)' : ''}.</p>
+    : `<p class="meta"><span class="tag">Đang tắt</span> Tuỳ chọn: bật để mỗi lần đăng nhập cần thêm mã 6 số từ điện thoại, an toàn hơn khi lộ mật khẩu.</p>
        <button class="btn primary" id="bOn">Bật xác thực 2 bước</button><div id="tfaBody" style="margin-top:12px"></div>`;
 
   const body = () => $('tfaBody');
@@ -79,13 +84,8 @@ function renderTwoFactorPanel(host) {
   $('bOff').onclick = async () => {
     try {
       if (!(await disableTwoFactor(body()))) return;
-      if (isAdmin()) {
-        // Quản trị viên không được để trống 2FA: bật lại ngay với điện thoại mới.
-        runTwoFactorSetup(body(), { onDone: reload, intro: 'Quét mã mới bằng điện thoại bạn muốn dùng.' });
-      } else {
-        toast('Đã tắt xác thực 2 bước');
-        reload();
-      }
+      toast('Đã tắt xác thực 2 bước');
+      reload();
     } catch (e) { toast(e.message, 6000); }
   };
 }

@@ -36,7 +36,16 @@ class Candidate extends Model
             'years_experience' => 'float',
             'skills' => 'array',
             'stage_changed_at' => 'datetime',
+            'pool_at' => 'datetime',
+            'pool_tags' => 'array',
+            'pool_review_on' => 'date:Y-m-d',
         ];
+    }
+
+    /** Người đưa hồ sơ vào pool dự phòng. Các cột pool_* chỉ ghi qua API pool (không có trong $fillable). */
+    public function pooler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pool_by');
     }
 
     public function job(): BelongsTo

@@ -10,6 +10,11 @@ use Illuminate\Support\Collection;
 /** Vị trí tuyển dụng — cột giữ đúng SHEETS.jobs của app cũ (index.html:1104-1124). */
 final class JobsSheet extends Sheet
 {
+    public static function entity(): string
+    {
+        return 'jobs';
+    }
+
     public function label(): string
     {
         return 'Vị trí tuyển dụng';

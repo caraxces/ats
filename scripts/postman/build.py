@@ -74,12 +74,12 @@ FOLDERS = [
         req("Lấy cookie CSRF", "GET", "/login",
             desc="Chạy đầu tiên: server trả cookie phiên + XSRF-TOKEN. Collection tự lưu token."),
         req("Đăng nhập", "POST", "/login", {"email": "{{email}}", "password": "{{password}}", "remember": False},
-            desc="200 `{\"two_factor\": false}` = đã đăng nhập. `{\"two_factor\": true}` = tài khoản có 2FA → chạy "
+            desc="200 `{\"two_factor\": false}` = đã đăng nhập. `{\"two_factor\": true}` = tài khoản đã tự bật 2FA → chạy "
                  "\"Nhập mã 2FA\". Sai 5 lần trong 15 phút (theo email + IP) thì bị chặn."),
         req("Nhập mã 2FA (sau khi đăng nhập)", "POST", "/two-factor-challenge", {"code": "{{otp}}"},
             desc="Mã 6 số từ app Authenticator. Hoặc gửi `{\"recovery_code\": \"...\"}`."),
         req("Thông tin của tôi + ma trận quyền", "GET", "/api/me",
-            desc="`two_factor_required: true` = admin chưa bật 2FA; mọi API khác trả 403 `two_factor_required`."),
+            desc="`user.two_factor` = tài khoản đã bật 2FA (tuỳ chọn) hay chưa."),
         req("Đăng xuất", "POST", "/logout"),
     ], "Thứ tự: Lấy cookie CSRF → Đăng nhập → (Nhập mã 2FA) → gọi API bất kỳ."),
 
@@ -105,7 +105,18 @@ FOLDERS = [
         req("2FA ③ Xác nhận bằng mã 6 số", "POST", "/user/confirmed-two-factor-authentication", {"code": "{{otp}}"}),
         req("2FA ④ Xem mã khôi phục", "GET", "/user/two-factor-recovery-codes"),
         req("2FA Tạo lại mã khôi phục", "POST", "/user/two-factor-recovery-codes"),
-        req("2FA Tắt", "DELETE", "/user/two-factor-authentication", desc="Admin tắt xong sẽ bị buộc bật lại."),
+        req("2FA Tắt", "DELETE", "/user/two-factor-authentication", desc="Tắt 2FA của chính mình (2FA là tuỳ chọn)."),
+    ]),
+
+    folder("1b. Tổng quan & nhắc việc", [
+        req("Số liệu tổng quan", "GET", "/api/dashboard",
+            desc="Ô số liệu và biểu đồ chỉ có cho module bạn được xem. reminders = null nếu vai trò không xem được nhắc việc.",
+            tests=save("reminderId", "reminders.0.id")),
+        req("Quét nhắc việc ngay", "POST", "/api/reminders/refresh", desc="admin/hr/manager có quyền Báo cáo. Tự chạy 8:00 mỗi ngày.",
+            tests="if (pm.response.code === 200) console.log(pm.response.json().message);"),
+        req("Đánh dấu đã xử lý", "POST", "/api/reminders/{{reminderId}}/done",
+            desc="Chỉ HR. Lấy reminderId từ reminders[].id của \"Số liệu tổng quan\".",
+            pre="// Tự lấy nhắc việc đầu tiên nếu chưa đặt reminderId\nif (!pm.collectionVariables.get('reminderId')) console.warn('Chạy \"Số liệu tổng quan\" trước');"),
     ]),
 
     folder("2. Người dùng (quyền settings)", [
@@ -180,7 +191,83 @@ FOLDERS = [
             desc="engine = ai khi có ANTHROPIC_API_KEY, ngược lại rules. Văn bản < 20 ký tự → 400. Giới hạn 30 lần/phút."),
     ]),
 
-    folder("7. Excel (entity = jobs | candidates)", [
+    folder("6b. Hồ sơ nhân sự & hợp đồng (quyền employees, contracts)", [
+        req("Danh sách chọn nhân sự", "GET", "/api/employee-options"),
+        req("Danh sách nhân sự", "GET", "/api/employees"),
+        req("Tạo nhân sự", "POST", "/api/employees",
+            {"full_name": "Lê Văn C", "employee_code": "VNM-HD-999", "title": "Data Analyst", "level": "Staff",
+             "department": "Marketing", "email": "c.le@helidirect.com", "phone": "0901234567",
+             "start_date": "2026-10-21", "employment_type": "Full-time", "status": "probation"},
+            desc="status = probation | active | left.", tests=save("employeeId")),
+        req("Chi tiết", "GET", "/api/employees/{{employeeId}}"),
+        req("Sửa", "PATCH", "/api/employees/{{employeeId}}", {"title": "Senior Data Analyst"}),
+        req("Hồ sơ riêng + giấy tờ", "GET", "/api/employees/{{employeeId}}/private", desc="Chỉ HR hoặc chính người đó."),
+        req("Lưu hồ sơ riêng", "PUT", "/api/employees/{{employeeId}}/private",
+            {"dob": "1998-05-20", "gender": "Nữ", "tax_code": "8888888888", "dependents": 0,
+             "bank_name": "VCB", "current_address": "Q.1, HCM"}),
+        req("Tải giấy tờ lên", "POST", "/api/employees/{{employeeId}}/documents",
+            form=[{"key": "file", "type": "file", "src": []}, {"key": "doc_type", "value": "cccd", "type": "text"}],
+            desc="multipart: file + doc_type, note, expires_on."),
+        req("Danh sách hợp đồng", "GET", "/api/contracts", query={"employee_id": ""},
+            desc="HR thấy tất cả; người khác chỉ thấy hợp đồng của mình."),
+        req("Tạo hợp đồng", "POST", "/api/contracts",
+            {"employee_id": "{{employeeId}}", "contract_no": "HD-2026-099", "type": "thu_viec", "status": "active",
+             "start_date": "2026-10-21", "end_date": "2026-12-20", "base_salary": 15000000},
+            desc="Chỉ HR. type: thu_viec | xd_12 | xd_24 | ... status: draft | active | expired | terminated.",
+            tests=save("contractId")),
+        req("Sửa hợp đồng", "PATCH", "/api/contracts/{{contractId}}", {"note": "Gia hạn 1 tháng"}),
+    ]),
+
+    folder("6c. Nhân sự mới — onboarding & thử việc", [
+        req("Danh sách nhân sự mới", "GET", "/api/newhire"),
+        req("Mẫu onboarding", "GET", "/api/onboarding-templates", tests=save("onbTemplateId", "data.0.id")),
+        req("Áp mẫu cho nhân sự", "POST", "/api/employees/{{employeeId}}/onboarding/apply",
+            {"template_id": "{{onbTemplateId}}"}, desc="Hạn mỗi việc = ngày vào làm + day_offset."),
+        req("Checklist của nhân sự", "GET", "/api/employees/{{employeeId}}/onboarding", tests=save("onbItemId", "data.0.id")),
+        req("Đánh dấu xong", "PATCH", "/api/onboarding-items/{{onbItemId}}", {"done": True}),
+        req("Tạo đánh giá thử việc", "POST", "/api/probation-reviews",
+            {"employee_id": "{{employeeId}}", "review_date": "2026-12-15", "reviewer": "Nguyễn Văn A",
+             "result": "pass", "scores": {"chuyen_mon": 4, "tien_do": 4, "thai_do": 5}, "strengths": "Chủ động"},
+            desc="result: pass | extend | fail. Điểm 1–5 theo tiêu chí.", tests=save("reviewId")),
+        req("Danh sách đánh giá", "GET", "/api/probation-reviews", query={"employee_id": "{{employeeId}}"}),
+        req("Xác nhận đạt thử việc", "POST", "/api/employees/{{employeeId}}/probation/confirm",
+            desc="Cần probation.approve. Chuyển trạng thái nhân sự sang Chính thức."),
+    ]),
+
+    folder("6d. Nghỉ phép (quyền leave)", [
+        req("Loại nghỉ", "GET", "/api/leave-types"),
+        req("Danh sách đơn", "GET", "/api/leave-requests",
+            desc="HR thấy tất cả; người khác thấy đơn của mình + cấp dưới trực tiếp."),
+        req("Tạo đơn", "POST", "/api/leave-requests",
+            {"type_key": "annual", "start_date": "2026-11-02", "end_date": "2026-11-03", "reason": "Việc gia đình"},
+            desc="Tài khoản phải gắn với hồ sơ nhân sự. days bỏ trống = tự tính ngày làm việc.", tests=save("leaveId")),
+        req("Duyệt / từ chối", "POST", "/api/leave-requests/{{leaveId}}/decide", {"status": "approved"},
+            desc="Cần leave.approve. status = approved | rejected, note khi từ chối."),
+        req("Hạn mức phép", "GET", "/api/leave-balances", query={"year": "2026", "type_key": "annual"}),
+    ]),
+
+    folder("6e. Thư & Email, offer (quyền mail, offers)", [
+        req("Mẫu thư + danh sách biến", "GET", "/api/email-templates"),
+        req("Trạng thái SMTP", "GET", "/api/mail/status"),
+        req("Tạo offer", "POST", "/api/offers",
+            {"candidate_name": "Trần Thị B", "candidate_email": "b.tran@gmail.com", "position_title": "Data Analyst",
+             "salary_gross": 18000000, "start_date": "2026-11-15", "probation_months": 2,
+             "probation_salary_pct": 85, "expires_on": "2026-11-01"},
+            desc="status: draft | sent | accepted | declined | expired.", tests=save("offerId")),
+        req("Danh sách offer", "GET", "/api/offers"),
+        req("Soạn thư từ mẫu", "POST", "/api/mail/draft",
+            {"template_key": "offer_letter", "offer_id": "{{offerId}}"},
+            desc="Điền biến {{...}} → subject, body."),
+        req("Nhật ký email", "GET", "/api/email-log"),
+    ]),
+
+    folder("6f. Sao lưu (quyền backups)", [
+        req("Danh sách bản sao lưu", "GET", "/api/backups"),
+        req("Sao lưu ngay", "POST", "/api/backups", desc="Ghi vào ô ngày hôm nay. 6 lần/phút."),
+        req("Tải bản sao lưu", "GET", "/api/backups/21/download", desc="slot = ngày trong tháng (1–31)."),
+    ]),
+
+    folder("7. Excel (entity = jobs | candidates | employees | contracts | leave | onboarding | probation)", [
         req("Mẫu nhập (tiêu đề + dòng mẫu + hướng dẫn)", "GET", "/api/excel/jobs/template"),
         req("Xuất dữ liệu", "GET", "/api/excel/jobs/export", desc="Trả JSON; giao diện web chuyển thành file .xlsx."),
         req("Xem trước khi nhập", "POST", "/api/excel/jobs/preview", EXCEL_SAMPLE,
@@ -193,6 +280,11 @@ FOLDERS = [
         req("Health check", "GET", "/up", desc="200 khi app chạy (không cần đăng nhập)."),
     ]),
     folder("9. Dọn dẹp (xoá dữ liệu vừa tạo)", [
+        req("Xoá offer", "DELETE", "/api/offers/{{offerId}}"),
+        req("Xoá đơn nghỉ", "DELETE", "/api/leave-requests/{{leaveId}}"),
+        req("Xoá đánh giá thử việc", "DELETE", "/api/probation-reviews/{{reviewId}}"),
+        req("Xoá hợp đồng", "DELETE", "/api/contracts/{{contractId}}"),
+        req("Xoá nhân sự", "DELETE", "/api/employees/{{employeeId}}"),
         req("Xoá ứng viên", "DELETE", "/api/candidates/{{candidateId}}", desc="Cần candidates.delete. Xoá luôn thư mục CV."),
         req("Xoá vị trí", "DELETE", "/api/jobs/{{jobId}}", desc="Cần jobs.delete. Ứng viên của vị trí giữ nguyên, job_id → null."),
         req("Xoá vai trò", "DELETE", "/api/roles/{{roleKey}}",
@@ -218,7 +310,7 @@ collection = {
                        "1. Chọn environment (Local hoặc Production).\n"
                        "2. Chạy \"0. Bắt đầu → Lấy cookie CSRF\" rồi \"Đăng nhập\".\n"
                        "3. Gọi API bất kỳ. Request tạo dữ liệu tự lưu id (jobId, candidateId, userId) cho các request sau.\n\n"
-                       "Lỗi thường gặp: 401 = chưa đăng nhập · 403 = vai trò không có quyền (hoặc admin chưa bật 2FA) · "
+                       "Lỗi thường gặp: 401 = chưa đăng nhập · 403 = vai trò không có quyền · "
                        "419 = token CSRF cũ, chạy lại \"Lấy cookie CSRF\" · 422 = dữ liệu không hợp lệ (xem `errors`).",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
@@ -227,7 +319,8 @@ collection = {
         {"listen": "test", "script": {"type": "text/javascript", "exec": AFTER_RESPONSE.split("\n")}},
     ],
     "variable": [{"key": k, "value": v} for k, v in {
-        "xsrf": "", "jobId": "", "candidateId": "", "userId": "", "roleKey": "truong_nhom_td",
+        "xsrf": "", "reminderId": "", "jobId": "", "candidateId": "", "userId": "", "roleKey": "truong_nhom_td",
+        "employeeId": "", "contractId": "", "onbTemplateId": "", "onbItemId": "", "reviewId": "", "leaveId": "", "offerId": "",
         "totpSecret": "",
     }.items()],
     "item": FOLDERS,

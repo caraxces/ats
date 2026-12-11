@@ -73,7 +73,7 @@ class CandidatesExcelTest extends TestCase
         $existing = Candidate::create(['full_name' => 'Cũ', 'email' => 'b.tran@gmail.com', 'source' => 'TopCV', 'stage' => 'phone']);
 
         $this->actingAs($this->hr())->postJson('/api/excel/candidates/import', $this->payload([
-            ['Trần Thị B', ' B.Tran@Gmail.com ', ['v' => 912345678, 's' => '912345678'], '2,8', 'Data Analyst', 'Interview', 'SQL, Excel, Power BI'],
+            ['Trần Thị B', ' B.Tran@Gmail.com ', ['v' => 912345678, 's' => '912345678'], '2,8', 'Data Analyst', 'Technical Interview', 'SQL, Excel, Power BI'],
             ['Lê Văn C', 'c@x.com', ['v' => 901234567, 's' => '0901234567'], null, null, null, null],
             ['Lê Văn C', 'C@X.COM', null, 3, null, 'hired', null],        // trùng ngay trong file → cập nhật dòng trên
             ['Không email', null, null, null, null, null, null],
@@ -85,10 +85,10 @@ class CandidatesExcelTest extends TestCase
         $this->assertSame('0912345678', $existing->phone);
         $this->assertSame(2.8, $existing->years_experience);
         $this->assertSame($job->id, $existing->job_id);
-        $this->assertSame('interview', $existing->stage);
+        $this->assertSame('technical', $existing->stage);
         $this->assertSame(['SQL', 'Excel', 'Power BI'], $existing->skills);
         $this->assertSame('TopCV', $existing->source); // cột không có trong file: giữ nguyên
-        $this->assertTrue($existing->events()->where('type', 'stage_change')->where('to_stage', 'interview')->exists());
+        $this->assertTrue($existing->events()->where('type', 'stage_change')->where('to_stage', 'technical')->exists());
 
         $c = Candidate::where('full_name', 'Lê Văn C')->sole();
         $this->assertSame('0901234567', $c->phone);
@@ -135,13 +135,13 @@ class CandidatesExcelTest extends TestCase
         $t = $this->getJson('/api/excel/candidates/template')->assertOk()
             ->assertJsonPath('filename', 'mau-ung-vien.xlsx')->assertJsonPath('headers.0', 'Họ tên *')
             ->assertJsonPath('sample.7', 'New');
-        $this->assertContains('Vòng: New / Screening / Phone screen / Interview / Test / Offer / Hired', $t->json('guide'));
+        $this->assertContains('Vòng: New / Screening / Phone Interview / Technical Interview / Final Interview / Offer / Hired', $t->json('guide'));
         $this->assertContains('Vị trí ứng tuyển (tên): phải trùng tên đã có trong app', $t->json('guide'));
     }
 
     public function test_permissions(): void
     {
-        $this->actingAs(User::factory()->role('manager')->create())
+        $this->actingAs($this->userWithPerms(['candidates.view', 'candidates.create']))
             ->postJson('/api/excel/candidates/import', $this->payload([['A', null, null, null, null, null, null]]))->assertForbidden();
         $this->actingAs(User::factory()->create())->getJson('/api/excel/candidates/export')->assertForbidden();
     }

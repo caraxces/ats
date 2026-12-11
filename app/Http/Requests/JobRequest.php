@@ -21,10 +21,11 @@ class JobRequest extends FormRequest
 
     public function rules(): array
     {
-        $req = $this->isMethod('post') ? 'required' : 'sometimes|required';
+        // Mảng quy tắc: mỗi phần tử một quy tắc ('sometimes|required' trong mảng sẽ không được hiểu → lỗi 500).
+        $req = $this->isMethod('post') ? ['required'] : ['sometimes', 'required'];
 
         return [
-            'title' => [$req, 'string', 'max:255'],
+            'title' => [...$req, 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
             'headcount' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'location' => ['nullable', 'string', 'max:255'],

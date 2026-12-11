@@ -10,7 +10,6 @@ use Illuminate\Support\Str;
 
 /**
  * Tạo (hoặc đặt lại mật khẩu cho) một quản trị viên. Mật khẩu ngẫu nhiên chỉ in ra một lần.
- * Lần đăng nhập đầu, hệ thống buộc bật xác thực 2 bước.
  */
 class CreateAdmin extends Command
 {
@@ -51,7 +50,7 @@ class CreateAdmin extends Command
 
         $this->line("Email:    {$email}");
         $this->line("Mật khẩu: {$password}");
-        $this->warn('Mật khẩu chỉ hiện một lần. Lần đăng nhập đầu sẽ yêu cầu bật xác thực 2 bước.');
+        $this->warn('Mật khẩu chỉ hiện một lần. Xác thực 2 bước là tuỳ chọn, bật trong "Tài khoản" nếu muốn.');
 
         return self::SUCCESS;
     }

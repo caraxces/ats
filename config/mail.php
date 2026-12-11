@@ -115,4 +115,7 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    // MAIL_MAILER=log/array chỉ ghi thư vào log. Trên production không được coi là "đã gửi" (thư mời, thư báo…).
+    'log_counts_as_sent' => (bool) env('MAIL_LOG_COUNTS_AS_SENT', env('APP_ENV') !== 'production'),
+
 ];

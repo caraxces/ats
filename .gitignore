@@ -24,3 +24,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /.deploy.env
+
+# Dữ liệu xuất từ Google Sheet / Form (có thông tin cá nhân) — không bao giờ commit
+/*.csv
+/*.xlsx

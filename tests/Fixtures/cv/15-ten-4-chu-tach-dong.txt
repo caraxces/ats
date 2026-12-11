@@ -1,0 +1,15 @@
+NGUYEN NGOC
+VY THAO
+Chuyen vien phan tich du lieu
+Email: thao.nguyen@example.vn
+Dien thoai: 0913 456 222
+Ngay sinh: 12/05/1994
+MUC TIEU
+Phat trien su nghiep trong linh vuc phan tich du lieu.
+KINH NGHIEM
+04/2020 - nay: Chuyen vien phan tich du lieu - Cong ty TNHH So Lieu Viet
+- Xay dung bao cao ban hang bang Power BI.
+HOC VAN
+2012 - 2016: Dai hoc Kinh te - Quan tri kinh doanh
+KY NANG
+SQL, Power BI, Excel

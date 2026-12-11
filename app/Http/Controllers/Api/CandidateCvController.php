@@ -37,7 +37,7 @@ class CandidateCvController extends Controller
         return response()->json(['data' => $candidate->fresh()->load('job:id,title,department')], 201);
     }
 
-    /** Chỉ phát file qua API có kiểm quyền, luôn dạng tải về (attachment). */
+    /** Chỉ phát file qua API có kiểm quyền, xem ngay trong màn hình (inline). */
     public function show(Candidate $candidate, CvFiles $files): StreamedResponse|JsonResponse
     {
         $path = $files->diskPath($candidate);
@@ -45,7 +45,10 @@ class CandidateCvController extends Controller
             return response()->json(['message' => 'Không tìm thấy file CV.'], 404);
         }
 
-        return Storage::disk(CvFiles::DISK)->download($path, $candidate->cv_filename ?: basename($path), [
+        $name = CvFiles::safeName($candidate->cv_filename ?: basename($path));
+
+        return Storage::disk(CvFiles::DISK)->response($path, $name, [
+            'Content-Type' => CvFiles::contentType($name),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

@@ -2,12 +2,14 @@
 import { post } from '../core/api.js';
 import { $, esc, setMsg, showFieldErrors, submitting } from '../core/dom.js';
 import { navigate } from '../core/router.js';
+import { langButtonHTML } from '../core/i18n.js';
 import { loadSession } from '../core/session.js';
 
 const PW_HINT = 'Tối thiểu 10 ký tự. Tránh mật khẩu phổ biến hoặc đã dùng ở nơi khác.';
 
 function card(inner) {
   $('root').innerHTML = `<div class="auth-card">
+    <div style="float:right;margin:-14px -12px 0 0">${langButtonHTML('btn ghost sm')}</div>
     <h1>HELIDIRECT</h1>
     <div class="brandsub" style="margin:0 0 18px;padding:0;border:0">Human Resource Management</div>
     ${inner}
@@ -61,7 +63,7 @@ export function renderTwoFactorChallenge() {
   card(`<p>Nhập mã 6 số trong ứng dụng xác thực (Google Authenticator, Microsoft Authenticator…).</p>
     <form id="f2fa" novalidate>
       <div class="field" id="wCode"><label for="code">Mã xác thực</label>
-        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*"></div>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123 456"></div>
       <div class="field hide" id="wRec"><label for="recovery_code">Mã khôi phục</label>
         <input id="recovery_code" autocomplete="off" placeholder="xxxxxxxxxx-xxxxxxxxxx"></div>
       <button class="btn primary" style="width:100%" id="b2fa">Xác nhận</button>
@@ -82,12 +84,14 @@ export function renderTwoFactorChallenge() {
     e.preventDefault();
     submitting($('b2fa'), async () => {
       try {
+        const code = $('code').value.replace(/\D+/g, '');
+        if (!useRec && code.length !== 6) return setMsg($('m2fa'), 'Mã gồm đúng 6 chữ số.', 'err');
         await post('/two-factor-challenge', useRec
-          ? { recovery_code: $('recovery_code').value.trim() }
-          : { code: $('code').value.trim() });
+          ? { recovery_code: $('recovery_code').value.replace(/\s+/g, '') }
+          : { code });
         await afterLogin();
       } catch (err) {
-        if (err.status === 422 && !Object.keys(err.errors).length) err.message = 'Mã không đúng.';
+        if (err.status === 429) return setMsg($('m2fa'), 'Nhập sai quá nhiều lần. Đợi một phút rồi thử lại.', 'err');
         // Phiên chờ 2FA đã mất (quá lâu, hoặc tải lại trang): đăng nhập lại từ đầu.
         if (err.status === 422 && /expired|login/i.test(err.message)) return navigate('/login?expired=1', { replace: true });
         setMsg($('m2fa'), err.first('code') || err.first('recovery_code') || err.message, 'err');

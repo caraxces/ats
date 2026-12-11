@@ -1,0 +1,33 @@
+Sarah Nguyen
+Senior Data Analyst
+
+CONTACT
+Email: sarah.nguyen@example.com
+Phone: 0901 234 567
+Location: Ho Chi Minh City, Vietnam
+
+SUMMARY
+Data analyst with strong background in market research, turning complex survey data into clear business insights for FMCG and retail clients.
+
+EXPERIENCE
+Data Analyst at Nielsen 01/2020 - 12/2022
+- Processed and cleaned consumer panel data with SQL.
+- Built monthly retail audit reports for FMCG clients.
+Senior Data Analyst at Kantar 06/2022 - 06/2025
+- Led brand tracking studies across Vietnam and Thailand.
+- Designed Tableau dashboards used by 30+ client stakeholders.
+
+EDUCATION
+09/2015 - 06/2019: Foreign Trade University - Economics
+
+SKILLS
+SQL, Tableau, Excel
+
+CERTIFICATIONS
+2023: Tableau Desktop Specialist
+
+LANGUAGES
+Vietnamese, English
+
+INTERESTS
+Hiking, board games, specialty coffee

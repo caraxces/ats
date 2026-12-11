@@ -1,0 +1,33 @@
+Pham Tuan Kiet
+Frontend Developer
+
+THONG TIN LIEN HE
+Email: kiet.pham.dev@example.com
+Dien thoai: 0977 111 222
+Dia chi: Quan Tan Binh, TP. Ho Chi Minh
+Ngay sinh: 17/02/1998
+
+MUC TIEU NGHE NGHIEP
+Phat trien chuyen mon frontend de tro thanh Senior Frontend Engineer trong 2 nam toi, dong gop vao cac san pham cong nghe chat luong cao.
+
+KINH NGHIEM
+06/2022 - Hien tai: Frontend Developer - KMS Technology
+- Xay dung giao dien ung dung y te bang React va TypeScript.
+- Toi uu hieu nang tai trang, giam 40% thoi gian render.
+01/2021 - 05/2022: Thuc tap sinh - TMA Solutions
+- Tham gia du an website thuong mai dien tu dung Vue.
+
+HOC VAN
+09/2016 - 06/2020: Dai hoc Bach khoa TP.HCM - Cong nghe thong tin
+
+KY NANG
+JavaScript, TypeScript, React, Vue, HTML, CSS, Git
+
+CHUNG CHI
+2023: Meta Front-End Developer Certificate
+
+NGOAI NGU
+Tieng Anh: doc hieu tai lieu ky thuat tot
+
+SO THICH
+Chay bo, choi guitar, co vua

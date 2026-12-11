@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\NormalizeTwoFactorCode;
 use Laravel\Fortify\Features;
 
 return [
@@ -101,7 +102,7 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    'middleware' => ['web', NormalizeTwoFactorCode::class],
 
     /*
     |--------------------------------------------------------------------------
@@ -132,7 +133,6 @@ return [
 
     'views' => false,
 
-
     /*
     |--------------------------------------------------------------------------
     | Features
@@ -151,6 +151,8 @@ return [
         Features::twoFactorAuthentication([
             'confirm' => true,
             'confirmPassword' => true,
+            // Chấp nhận mã của 1 chu kỳ 30 giây trước/sau: đồng hồ điện thoại hay lệch vài chục giây.
+            'window' => 1,
         ]),
     ],
 

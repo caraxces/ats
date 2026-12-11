@@ -1,15 +1,14 @@
 /* Điểm vào của giao diện: nạp phiên, khai báo route, chặn truy cập theo trạng thái đăng nhập. */
-import { onTwoFactorRequired, onUnauthorized } from './core/api.js';
+import './core/i18n.js';
+import { onUnauthorized } from './core/api.js';
 import { $, closeAll, toast } from './core/dom.js';
 import { fallback, navigate, route, startRouter } from './core/router.js';
 import { isLoggedIn, loadSession, session } from './core/session.js';
 import { allowedViews, frame, renderPending, unmountShell, VIEWS } from './shell.js';
 import { renderAccount } from './views/account.js';
-import { renderJobs } from './views/jobs.js';
-import { renderPipeline } from './views/pipeline.js';
 import { renderForgot, renderInvite, renderLogin, renderReset, renderTwoFactorChallenge } from './views/auth.js';
-import { renderSettings } from './views/settings.js';
-import { runTwoFactorSetup } from './views/twofactor.js';
+import { renderPublicForms } from './views/publicForms.js';
+import { SCREENS } from './views/index.js';
 
 // Overlay dùng chung (modal, drawer, toast) — đặt ngoài #root để không bị vẽ lại.
 document.body.insertAdjacentHTML('beforeend', `
@@ -23,7 +22,7 @@ $('scrim').onclick = closeAll;
 $('dClose').onclick = closeAll;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 
-const GUEST_ONLY = new Set(['/login', '/forgot-password', '/reset-password', '/accept-invite', '/two-factor-challenge']);
+const GUEST_ONLY = new Set(['/login', '/forgot-password', '/reset-password', '/accept-invite', '/two-factor-challenge', '/bai-kiem-tra']);
 
 /** Bọc route cần đăng nhập. */
 const authed = (render) => (ctx) => {
@@ -31,7 +30,6 @@ const authed = (render) => (ctx) => {
     sessionStorage.setItem('hr.next', location.pathname + location.search);
     return navigate('/login', { replace: true });
   }
-  if (session.twoFactorRequired && ctx.path !== '/setup-two-factor') return navigate('/setup-two-factor', { replace: true });
   return render(ctx);
 };
 const guest = (render) => (ctx) => {
@@ -46,16 +44,8 @@ route('/two-factor-challenge', guest(renderTwoFactorChallenge));
 route('/forgot-password', guest(renderForgot));
 route('/reset-password', guest(renderReset));
 route('/accept-invite', guest(renderInvite));
-
-// ---- bắt buộc bật 2FA (admin) ----
-route('/setup-two-factor', authed(() => {
-  const { view } = frame(null);
-  $('nav').innerHTML = '';
-  runTwoFactorSetup(view, {
-    intro: 'Tài khoản quản trị phải bật xác thực 2 bước trước khi dùng hệ thống.',
-    onDone: () => navigate('/', { replace: true }),
-  }).catch((e) => toast(e.message, 6000));
-}));
+// Trang làm bài kiểm tra nhân sự mới: mở được cả khi chưa / đã đăng nhập.
+route('/bai-kiem-tra', (ctx) => { unmountShell(); return renderPublicForms(ctx); });
 
 route('/account', authed(() => renderAccount(frame(null).view)));
 
@@ -64,9 +54,9 @@ for (const v of VIEWS) {
   const render = authed((ctx) => {
     if (!allowedViews().includes(v)) return navigate(allowedViews()[0].path, { replace: true });
     const { view, toolbar } = frame(v.key);
-    const screens = { settings: renderSettings, jobs: renderJobs, pipeline: renderPipeline };
-    if (!v.ready || !screens[v.key]) return renderPending(view, v);
-    return Promise.resolve(screens[v.key](view, toolbar, ctx)).catch((e) => toast(e.message, 6000));
+    const screen = SCREENS[v.key];
+    if (!screen?.ready) return renderPending(view, v);
+    return Promise.resolve(screen.render(view, toolbar, ctx)).catch((e) => toast(e.message, 6000));
   });
   route(v.path, render);
   if (v.key === 'settings') route('/settings/*', render);
@@ -74,16 +64,12 @@ for (const v of VIEWS) {
 
 fallback(authed(() => navigate('/', { replace: true })));
 
-// Hết phiên giữa chừng → về đăng nhập; admin chưa bật 2FA → màn hình bật.
+// Hết phiên giữa chừng → về đăng nhập.
 onUnauthorized(() => {
   if (GUEST_ONLY.has(location.pathname)) return;
   session.me = null;
   toast('Phiên đăng nhập đã hết. Đăng nhập lại.', 4000);
   navigate('/login?expired=1', { replace: true });
-});
-onTwoFactorRequired(() => {
-  session.twoFactorRequired = true;
-  navigate('/setup-two-factor', { replace: true });
 });
 
 loadSession()

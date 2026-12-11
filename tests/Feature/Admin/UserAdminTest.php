@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\AuditLog;
+use App\Models\Employee;
 use App\Models\User;
 use App\Notifications\InviteUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -107,5 +108,26 @@ class UserAdminTest extends TestCase
         $target = User::factory()->admin()->create();
         $this->actingAs($hr)->postJson("/api/users/{$target->id}/reset-two-factor")->assertForbidden();
         $this->actingAs($admin)->postJson("/api/users/{$target->id}/reset-two-factor")->assertOk()->assertJsonPath('data.two_factor', false);
+    }
+
+    public function test_link_user_to_employee_once(): void
+    {
+        $hr = User::factory()->role('hr')->create();
+        $emp = Employee::create(['full_name' => 'Nguyễn Văn A', 'status' => 'active']);
+        $a = User::factory()->create();
+        $b = User::factory()->create();
+
+        $this->actingAs($hr)->patchJson("/api/users/{$a->id}", ['employee_id' => $emp->id])
+            ->assertOk()->assertJsonPath('data.employee_id', $emp->id);
+        $this->assertTrue(AuditLog::where('action', 'user.employee_linked')->where('subject_id', $a->id)->exists());
+
+        // Một hồ sơ chỉ gắn với một tài khoản; hồ sơ không tồn tại → lỗi.
+        $this->patchJson("/api/users/{$b->id}", ['employee_id' => $emp->id])->assertStatus(422)->assertJsonValidationErrors('employee_id');
+        $this->patchJson("/api/users/{$b->id}", ['employee_id' => '00000000-0000-0000-0000-000000000000'])->assertStatus(422);
+        $this->postJson('/api/users', ['name' => 'C', 'email' => 'c@helidirect.com', 'role_key' => 'staff', 'employee_id' => $emp->id])
+            ->assertStatus(422)->assertJsonValidationErrors('employee_id');
+
+        // Gỡ liên kết.
+        $this->patchJson("/api/users/{$a->id}", ['employee_id' => null])->assertOk()->assertJsonPath('data.employee_id', null);
     }
 }

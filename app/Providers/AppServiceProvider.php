@@ -4,8 +4,9 @@ namespace App\Providers;
 
 use Anthropic\Client;
 use App\Models\User;
-use GuzzleHttp\Client as Guzzle;
+use App\Services\AiSettings;
 use App\Support\Audit;
+use GuzzleHttp\Client as Guzzle;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -21,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Claude API (đọc CV). Timeout do transporter quyết định, SDK không tự cắt.
         $this->app->bind(Client::class, fn () => new Client(
-            apiKey: (string) config('services.anthropic.key'),
+            apiKey: (string) AiSettings::key(), // key nhập trên giao diện, không có thì .env
             baseUrl: config('services.anthropic.base_url'),
             requestOptions: [
                 'maxRetries' => 1,

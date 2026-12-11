@@ -17,6 +17,7 @@ export function toast(msg, ms = 2800) {
 
 /* ---------- overlay: modal + drawer (một scrim chung) ---------- */
 export function closeAll() {
+  $('fileViewer')?.close?.(); // khung xem file (core/fileviewer.js)
   ['drawer', 'modal', 'scrim'].forEach((id) => $(id)?.classList.remove('on'));
   if ($('mBody')) $('mBody').innerHTML = '';
   if ($('dBody')) $('dBody').innerHTML = '';

@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\InviteUser;
+use App\Services\Google\GoogleApi;
+use App\Services\MailSender;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -33,8 +37,9 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')],
             'role_key' => ['required', 'string', Rule::exists('roles', 'key')],
-            'employee_id' => ['nullable', 'uuid'],
-        ], ['email.unique' => 'Email này đã có tài khoản.']);
+            'employee_id' => ['nullable', 'uuid', Rule::exists('employees', 'id'), Rule::unique('users', 'employee_id')],
+        ], ['email.unique' => 'Email này đã có tài khoản.', 'employee_id.unique' => 'Hồ sơ nhân sự này đã gắn với tài khoản khác.'],
+            ['employee_id' => 'hồ sơ nhân sự']);
 
         $this->assertCanAssignRole($request->user(), $data['role_key']);
 
@@ -47,10 +52,10 @@ class UserController extends Controller
         ]);
         Audit::log('user.invited', $user, ['role' => $user->role_key]);
 
-        $sent = $this->trySendInvite($user);
+        $r = $this->trySendInvite($request->user(), $user);
 
         return (new UserResource($user->load('role')))
-            ->additional(['invite_sent' => $sent])
+            ->additional(['invite_sent' => $r['sent'], 'invite_via' => $r['via'], 'invite_message' => $r['message']])
             ->response()->setStatusCode(201);
     }
 
@@ -62,8 +67,13 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'role_key' => ['sometimes', 'required', 'string', Rule::exists('roles', 'key')],
-            'employee_id' => ['sometimes', 'nullable', 'uuid'],
-        ]);
+            'employee_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('employees', 'id'),
+                Rule::unique('users', 'employee_id')->ignore($user->id)],
+        ], ['employee_id.unique' => 'Hồ sơ nhân sự này đã gắn với tài khoản khác.'], ['employee_id' => 'hồ sơ nhân sự']);
+
+        if (array_key_exists('employee_id', $data) && $data['employee_id'] !== $user->employee_id) {
+            Audit::log('user.employee_linked', $user, ['from' => $user->employee_id, 'to' => $data['employee_id']]);
+        }
 
         if (isset($data['role_key']) && $data['role_key'] !== $user->role_key) {
             $this->assertCanAssignRole($actor, $data['role_key']);
@@ -114,12 +124,24 @@ class UserController extends Controller
 
         $user->forceFill(['invited_at' => now()])->save();
         Audit::log('user.invite_resent', $user);
-        $sent = $this->trySendInvite($user);
+        $r = $this->trySendInvite($request->user(), $user);
 
-        return response()->json([
-            'invite_sent' => $sent,
-            'message' => $sent ? 'Đã gửi lại lời mời.' : 'Không gửi được email. Kiểm tra cấu hình SMTP.',
-        ], $sent ? 200 : 502);
+        return response()->json(['invite_sent' => $r['sent'], 'invite_via' => $r['via'], 'message' => $r['message']], $r['sent'] ? 200 : 422);
+    }
+
+    /**
+     * Link mời để HR tự gửi (Zalo, chat…) khi hệ thống chưa gửi được email. Tạo link mới (link cũ hết hiệu lực),
+     * hết hạn như thư mời. Chỉ người quản lý được tài khoản này.
+     */
+    public function inviteLink(Request $request, User $user): JsonResponse
+    {
+        $this->assertCanManage($request->user(), $user);
+        abort_unless($user->status === 'invited', 422, 'Tài khoản đã kích hoạt — không cần link mời.');
+        $token = Password::broker('invites')->createToken($user);
+        $user->forceFill(['invited_at' => now()])->save();
+        Audit::log('user.invite_link', $user);
+
+        return response()->json(['url' => InviteUser::url($token, $user->email), 'expires_hours' => InviteUser::hours()]);
     }
 
     /** Xoá 2FA của một user (mất điện thoại). Chỉ admin. */
@@ -137,17 +159,39 @@ class UserController extends Controller
         return new UserResource($user->load('role'));
     }
 
-    private function trySendInvite(User $user): bool
+    /**
+     * Gửi thư mời: ưu tiên Gmail của HR đang thao tác (đã kết nối Google, quyền gửi thư) → máy chủ thư (SMTP).
+     * Trên production mà MAIL_MAILER còn là log/array thì KHÔNG coi là đã gửi (trước đây báo "đã gửi" nhưng thư chỉ
+     * nằm trong file log).
+     *
+     * @return array{sent: bool, via: ?string, message: string}
+     */
+    private function trySendInvite(User $actor, User $user): array
     {
         try {
-            $user->sendInvite();
+            if (GoogleApi::connected($actor, 'gmail')) {
+                $token = Password::broker('invites')->createToken($user);
+                $api = GoogleApi::for($actor, 'gmail');
+                $api->sendMail($user->email, InviteUser::SUBJECT, InviteUser::text($user->name, InviteUser::url($token, $user->email)));
+                Audit::log('user.invite_sent', $user, ['via' => 'gmail_api', 'from' => $api->account->google_email]);
 
-            return true;
+                return ['sent' => true, 'via' => 'gmail_api', 'message' => 'Đã gửi lời mời tới '.$user->email.' từ Gmail '.$api->account->google_email.'.'];
+            }
+            if (MailSender::smtpTestMode() && ! config('mail.log_counts_as_sent')) {
+                Audit::log('user.invite_failed', $user, ['error' => 'mail_not_configured']);
+
+                return ['sent' => false, 'via' => null, 'message' => 'Chưa gửi được email: hệ thống chưa cấu hình máy chủ thư và bạn chưa kết nối Gmail. '
+                    .'Bấm "Sao chép link mời" để tự gửi cho người được mời, hoặc vào Tài khoản → Kết nối Google.'];
+            }
+            $user->sendInvite();
+            Audit::log('user.invite_sent', $user, ['via' => 'smtp']);
+
+            return ['sent' => true, 'via' => 'smtp', 'message' => 'Đã gửi lời mời tới '.$user->email.'.'];
         } catch (\Throwable $e) {
             report($e);
             Audit::log('user.invite_failed', $user, ['error' => mb_substr($e->getMessage(), 0, 200)]);
 
-            return false;
+            return ['sent' => false, 'via' => null, 'message' => 'Không gửi được email ('.mb_substr($e->getMessage(), 0, 160).'). Bấm "Sao chép link mời" để tự gửi.'];
         }
     }
 

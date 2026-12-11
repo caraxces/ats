@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 
 class MeController extends Controller
 {
-    /** Thông tin cho giao diện: user, vai trò, ma trận quyền đầy đủ, yêu cầu 2FA. */
+    /** Thông tin cho giao diện: user, vai trò, ma trận quyền đầy đủ. */
     public function show(Request $request): JsonResponse
     {
         $user = $request->user()->load('role');
@@ -25,7 +25,6 @@ class MeController extends Controller
             'user' => new UserResource($user),
             'role' => ['key' => $user->role_key, 'label' => $user->role?->label, 'base' => $user->base()],
             'perms' => $perms,
-            'two_factor_required' => $user->isAdmin() && ! $user->hasTwoFactor(),
             'catalog' => ['modules' => Access::MODULES, 'actions' => Access::ACTIONS, 'bases' => Access::BASES],
         ]);
     }

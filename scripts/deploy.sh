@@ -35,10 +35,11 @@ if [[ ${#DRY[@]} -eq 0 ]]; then
 fi
 
 echo "▸ Đồng bộ code lên $APP"
-rsync -az --delete "${DRY[@]}" -e "ssh -i $KEY -p $PORT -o BatchMode=yes" \
+rsync -az --delete ${DRY[@]+"${DRY[@]}"} -e "ssh -i $KEY -p $PORT -o BatchMode=yes" \
   --exclude .git --exclude node_modules --exclude vendor --exclude .env --exclude '.env.*' \
-  --exclude 'storage/app/*' --exclude 'storage/framework/*' --exclude 'storage/logs/*' \
-  --exclude 'database/*.sqlite' --exclude tests --exclude .phpunit.cache --exclude 'public/hot' \
+  --exclude 'storage/app/*' --exclude 'storage/framework/*' --exclude 'storage/logs/*' --exclude 'bootstrap/cache/*.php' \
+  --exclude 'database/*.sqlite' --exclude tests --exclude .phpunit.cache --exclude .phpunit.result.cache --exclude 'public/hot' \
+  --exclude .deploy.env --exclude '/*.csv' --exclude '/*.xlsx' --exclude '.vite-check-*' \
   ./ "$HOST:$APP/"
 
 [[ ${#DRY[@]} -gt 0 ]] && exit 0
@@ -53,7 +54,7 @@ test -f .env || { echo "Thiếu ~/$APP/.env — tạo từ .env.example trước
 $PHP artisan down --retry=15 >/dev/null 2>&1 || true
 $PHP $COMPOSER install --no-dev --optimize-autoloader --no-interaction --no-progress -q
 $PHP artisan migrate --force
-$PHP artisan db:seed --class=RoleSeeder --force
+$PHP artisan db:seed --force
 $PHP artisan optimize
 $PHP artisan up
 # public_html -> app/public (lần đầu: giữ bản cũ để phòng hờ)

@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RequirePerm;
-use App\Http\Middleware\RequireTwoFactorForAdmins;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,7 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function () {
             // API dùng phiên cookie của nhóm `web` (cùng domain với giao diện), không dùng token.
-            Route::middleware(['web', 'auth', 'active', 'admin2fa'])
+            Route::middleware(['web', 'auth', 'active'])
                 ->prefix('api')
                 ->name('api.')
                 ->group(base_path('routes/api.php'));
@@ -27,7 +26,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
-            'admin2fa' => RequireTwoFactorForAdmins::class,
             'perm' => RequirePerm::class,
         ]);
         $middleware->redirectGuestsTo('/login');

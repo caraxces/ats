@@ -2,6 +2,7 @@
 import { del, get, patch, post, put, qs } from '../core/api.js';
 import { $, closeAll, confirmBox, esc, fmtDateTime, openDrawer, openModal, setMsg, showFieldErrors, submitting, toast } from '../core/dom.js';
 import { navigate } from '../core/router.js';
+import { renderBackupsTab } from './backups.js';
 import { isAdmin, perm, session } from '../core/session.js';
 
 const STATUS = {
@@ -11,7 +12,7 @@ const STATUS = {
 };
 const statusTag = (s) => `<span class="tag ${STATUS[s]?.[1] || ''}">${esc(STATUS[s]?.[0] || s)}</span>`;
 
-const TABS = [['users', 'Người dùng'], ['roles', 'Vai trò & quyền'], ['audit', 'Nhật ký']];
+const TABS = [['users', 'Người dùng'], ['roles', 'Vai trò & quyền'], ['integrations', 'Tích hợp'], ['backups', 'Sao lưu'], ['audit', 'Nhật ký']];
 
 export function renderSettings(view, toolbar, { path, params }) {
   const tab = path.split('/')[2] || 'users';
@@ -19,11 +20,23 @@ export function renderSettings(view, toolbar, { path, params }) {
     `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   view.innerHTML = '<div id="tabBody"></div>';
   $('subbar').querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => navigate(`/settings/${b.dataset.tab}`); });
-  ({ users: tabUsers, roles: tabRoles, audit: tabAudit })[tab]?.($('tabBody'), toolbar, params);
+  ({ users: tabUsers, roles: tabRoles, integrations: tabIntegrations, backups: renderBackupsTab, audit: tabAudit })[tab]?.($('tabBody'), toolbar, params);
 }
 
 /* =================== NGƯỜI DÙNG =================== */
 let rolesCache = [];
+let employeesCache = [];
+async function loadEmployees() {
+  try { employeesCache = (await get('/api/employee-options')).data; } catch { employeesCache = []; }
+  return employeesCache;
+}
+const empName = (id) => employeesCache.find((e) => e.id === id)?.full_name || '';
+/** Ô chọn hồ sơ nhân sự; ẩn các hồ sơ đã gắn với tài khoản khác. */
+function employeeOptions(users, selected, selfId) {
+  const taken = new Set(users.filter((x) => x.employee_id && x.id !== selfId).map((x) => x.employee_id));
+  return `<option value="">— chưa gắn —</option>${employeesCache.filter((e) => !taken.has(e.id) || e.id === selected)
+    .map((e) => `<option value="${esc(e.id)}" ${e.id === selected ? 'selected' : ''}>${esc(e.full_name)}${e.title ? ' · ' + esc(e.title) : ''}${e.status === 'left' ? ' (đã nghỉ)' : ''}</option>`).join('')}`;
+}
 async function loadRoles() {
   rolesCache = (await get('/api/roles')).data;
   return rolesCache;
@@ -39,28 +52,29 @@ async function tabUsers(host, toolbar) {
     <span class="spacer"></span>
     ${perm('settings', 'create') ? '<button class="btn primary" id="bInvite">+ Mời người dùng</button>' : ''}`;
 
-  await loadRoles();
+  await Promise.all([loadRoles(), loadEmployees()]);
   let users = [];
   const draw = () => {
     const q = st.q.toLowerCase();
     const rows = users.filter((u) => (!st.status || u.status === st.status)
       && (!q || u.name.toLowerCase().includes(q) || u.email.includes(q)));
     host.innerHTML = rows.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr>
-      <th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>2 bước</th><th>Đăng nhập gần nhất</th></tr></thead>
+      <th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Hồ sơ nhân sự</th><th>Trạng thái</th><th>2 bước</th><th>Đăng nhập gần nhất</th></tr></thead>
       <tbody>${rows.map((u) => `<tr data-id="${esc(u.id)}"><td><b>${esc(u.name)}</b>${u.id === session.me.id ? ' <span class="tag">bạn</span>' : ''}</td>
-        <td>${esc(u.email)}</td><td>${esc(roleLabel(u.role_key))}</td><td>${statusTag(u.status)}</td>
+        <td>${esc(u.email)}</td><td>${esc(roleLabel(u.role_key))}</td>
+        <td>${u.employee_id ? esc(empName(u.employee_id) || 'đã gắn') : '<span class="meta">—</span>'}</td><td>${statusTag(u.status)}</td>
         <td>${u.two_factor ? '<span class="tag ok">Bật</span>' : '<span class="meta">—</span>'}</td>
         <td class="meta">${esc(fmtDateTime(u.last_login_at) || (u.status === 'invited' ? 'Mời ' + fmtDateTime(u.invited_at) : '—'))}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Không có người dùng phù hợp.</div>';
     host.querySelectorAll('tr[data-id]').forEach((tr) => {
-      tr.onclick = () => openUser(users.find((u) => u.id === tr.dataset.id), reload);
+      tr.onclick = () => openUser(users.find((u) => u.id === tr.dataset.id), reload, users);
     });
   };
   const reload = async () => { users = (await get('/api/users')).data; draw(); };
 
   $('uq').oninput = (e) => { st.q = e.target.value; draw(); };
   $('ust').onchange = (e) => { st.status = e.target.value; draw(); };
-  if ($('bInvite')) $('bInvite').onclick = () => openInvite(reload);
+  if ($('bInvite')) $('bInvite').onclick = () => openInvite(reload, users);
   await reload();
 }
 
@@ -68,15 +82,16 @@ function roleOptions(selected) {
   return assignable().map((r) => `<option value="${esc(r.key)}" ${r.key === selected ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
 }
 
-function openInvite(reload) {
+function openInvite(reload, users) {
   openModal('Mời người dùng', `<form id="fInv" novalidate>
     <div class="row2">
       <div class="field"><label for="name">Họ tên *</label><input id="name" autocomplete="off"></div>
       <div class="field"><label for="email">Email công ty *</label><input id="email" type="email" autocomplete="off" placeholder="ten@helidirect.com"></div>
       <div class="field"><label for="role_key">Vai trò *</label><select id="role_key">${roleOptions('staff')}</select></div>
+      <div class="field"><label for="employee_id">Hồ sơ nhân sự</label><select id="employee_id">${employeeOptions(users, null, null)}</select></div>
     </div>
-    <p class="meta">Người được mời nhận email có link đặt mật khẩu, hạn 72 giờ. Liên kết với hồ sơ nhân sự
-      sẽ làm được khi module Hồ sơ nhân sự chuyển sang hệ thống mới.</p>
+    <p class="meta">Người được mời nhận email có link đặt mật khẩu, hạn 72 giờ. Gắn hồ sơ nhân sự để người đó xem
+      nghỉ phép của mình và quản lý duyệt được đơn của cấp dưới.</p>
     <div class="actions"><button type="button" class="btn" id="bCancel">Huỷ</button><button class="btn primary" id="bSend">Gửi lời mời</button></div>
     <div class="msg" id="mInv"></div></form>`);
   $('bCancel').onclick = closeAll;
@@ -84,9 +99,9 @@ function openInvite(reload) {
     e.preventDefault();
     submitting($('bSend'), async () => {
       try {
-        const r = await post('/api/users', { name: $('name').value.trim(), email: $('email').value.trim(), role_key: $('role_key').value });
+        const r = await post('/api/users', { name: $('name').value.trim(), email: $('email').value.trim(), role_key: $('role_key').value, employee_id: $('employee_id').value || null });
         closeAll();
-        toast(r.invite_sent ? `Đã gửi lời mời tới ${r.data.email}` : `Đã tạo tài khoản nhưng chưa gửi được email (SMTP chưa cấu hình). Bấm "Gửi lại lời mời" sau.`, 7000);
+        toast(r.invite_sent ? (r.invite_message || `Đã gửi lời mời tới ${r.data.email}`) : `Đã tạo tài khoản. ${r.invite_message || 'Chưa gửi được email.'}`, 9000);
         reload();
       } catch (err) {
         showFieldErrors($('fInv'), err);
@@ -96,7 +111,7 @@ function openInvite(reload) {
   };
 }
 
-function openUser(u, reload) {
+function openUser(u, reload, users = []) {
   const self = u.id === session.me.id;
   const lockedOut = u.base === 'admin' && !isAdmin(); // HR không đụng được tài khoản admin
   const canEdit = perm('settings', 'edit') && !lockedOut;
@@ -107,6 +122,8 @@ function openUser(u, reload) {
       <div class="field"><label for="urole">Vai trò</label>
         <select id="urole" ${canEdit && !self ? '' : 'disabled'}>${lockedOut ? `<option>${esc(roleLabel(u.role_key))}</option>` : roleOptions(u.role_key)}</select>
         ${self ? '<div class="meta">Không tự đổi vai trò của chính mình.</div>' : ''}</div>
+      <div class="field"><label for="uemp">Hồ sơ nhân sự</label>
+        <select id="uemp" ${canEdit ? '' : 'disabled'}>${employeeOptions(users, u.employee_id, u.id)}</select></div>
       ${canEdit ? '<div class="actions" style="justify-content:flex-start"><button class="btn primary" id="bSave">Lưu</button></div>' : ''}
       <div class="msg" id="mUser"></div>
     </form>
@@ -114,7 +131,7 @@ function openUser(u, reload) {
     <div class="meta">Tạo lúc ${esc(fmtDateTime(u.created_at))}${u.invited_at ? ' · Mời lúc ' + esc(fmtDateTime(u.invited_at)) : ''}
       · Đăng nhập gần nhất ${esc(fmtDateTime(u.last_login_at) || '—')}</div>
     <div class="row-actions" style="margin-top:10px">
-      ${canEdit && u.status === 'invited' ? '<button class="btn" id="bResend">Gửi lại lời mời</button>' : ''}
+      ${canEdit && u.status === 'invited' ? '<button class="btn" id="bResend">Gửi lại lời mời</button><button class="btn" id="bLink">Sao chép link mời</button>' : ''}
       ${canEdit && !self && u.status !== 'locked' ? '<button class="btn danger" id="bLock">Khoá tài khoản</button>' : ''}
       ${canEdit && u.status === 'locked' ? '<button class="btn" id="bUnlock">Mở khoá</button>' : ''}
       ${isAdmin() && u.two_factor ? '<button class="btn" id="bReset2fa">Đặt lại 2 bước</button>' : ''}
@@ -128,7 +145,7 @@ function openUser(u, reload) {
     $('fUser').onsubmit = (e) => {
       e.preventDefault();
       submitting($('bSave'), async () => {
-        const body = { name: $('uname').value.trim() };
+        const body = { name: $('uname').value.trim(), employee_id: $('uemp').value || null };
         if (!self) body.role_key = $('urole').value;
         try { await patch(`/api/users/${u.id}`, body); toast('Đã lưu'); closeAll(); reload(); } catch (err) {
           showFieldErrors($('fUser'), err);
@@ -137,7 +154,27 @@ function openUser(u, reload) {
       });
     };
   }
-  if ($('bResend')) $('bResend').onclick = () => act(() => post(`/api/users/${u.id}/resend-invite`), 'Đã gửi lại lời mời');
+  if ($('bResend')) {
+    $('bResend').onclick = async () => {
+      try { const r = await post(`/api/users/${u.id}/resend-invite`); toast(r.message, 7000); closeAll(); reload(); } catch (e) { toast(e.message, 9000); }
+    };
+  }
+  if ($('bLink')) {
+    $('bLink').onclick = async () => {
+      try {
+        const r = await post(`/api/users/${u.id}/invite-link`);
+        let copied = false;
+        try { await navigator.clipboard.writeText(r.url); copied = true; } catch { /* trình duyệt chặn: hiện link để tự chép */ }
+        openModal('Link mời', `<p>${copied ? 'Đã sao chép link mời của' : 'Link mời của'} <b>${esc(u.name)}</b> (${esc(u.email)}). Gửi cho người được mời qua Zalo / chat;
+          link dùng một lần, hết hạn sau ${esc(r.expires_hours)} giờ, link cũ (nếu có) hết hiệu lực.</p>
+          <div class="field"><input id="inviteUrl" readonly value="${esc(r.url)}"></div>
+          <div class="actions"><button class="btn primary" id="bLinkOk">Xong</button></div>`);
+        $('inviteUrl').select();
+        $('bLinkOk').onclick = closeAll;
+        reload();
+      } catch (e) { toast(e.message, 7000); }
+    };
+  }
   if ($('bUnlock')) $('bUnlock').onclick = () => act(() => post(`/api/users/${u.id}/unlock`), 'Đã mở khoá');
   if ($('bLock')) {
     $('bLock').onclick = async () => {
@@ -288,4 +325,59 @@ async function tabAudit(host, toolbar, params) {
   $('aTo').onchange = change('to');
   if ($('aClearUser')) $('aClearUser').onclick = () => navigate('/settings/audit');
   await load();
+}
+
+/* ---------- Tích hợp: AI đọc CV (Anthropic) ---------- */
+
+async function tabIntegrations(host, toolbar) {
+  toolbar.innerHTML = '';
+  host.innerHTML = '<div class="empty">Đang tải…</div>';
+  let ai;
+  try { ai = (await get('/api/settings/ai')).data; } catch (e) { host.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const canEdit = perm('settings', 'edit');
+  const status = ai.source === 'ui'
+    ? `<span class="tag ok">Đang bật</span> Key nhập trên giao diện, kết thúc bằng <b>…${esc(ai.key_hint || '')}</b>${ai.updated_at ? ` · cập nhật ${esc(fmtDateTime(ai.updated_at))}${ai.updated_by_name ? ' bởi ' + esc(ai.updated_by_name) : ''}` : ''}`
+    : ai.source === 'env'
+      ? `<span class="tag ok">Đang bật</span> Key trong cấu hình máy chủ (…${esc(ai.key_hint || '')}). Nhập key bên dưới để thay.`
+      : '<span class="tag">Chưa bật</span> Chưa có key — "Tải CV lên" đang đọc CV bằng bộ quy tắc (kém chính xác hơn).';
+  host.innerHTML = `<div class="stack" style="max-width:720px">
+    <form class="panel" id="fAi" novalidate>
+      <h4>AI đọc CV (Anthropic Claude)</h4>
+      <p class="meta">Khi bật, "Tải CV lên" ở Tuyển dụng dùng Claude để đọc CV và điền sẵn họ tên, email, điện thoại, chức danh, công ty, số năm kinh nghiệm, kỹ năng.
+        Nội dung CV được gửi tới Anthropic để xử lý. Key được mã hoá khi lưu, không hiển thị lại và không nằm trong bản sao lưu.</p>
+      <p>${status}</p>
+      <div class="field"><label for="ai_api_key">${ai.configured ? 'Key mới (để trống nếu giữ key hiện tại)' : 'Anthropic API key'}</label>
+        <input id="ai_api_key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" ${canEdit ? '' : 'disabled'}>
+        <div class="meta">Lấy key tại console.anthropic.com → API Keys → Create Key. Hệ thống kiểm tra key với Anthropic trước khi lưu.</div></div>
+      <div class="field"><label for="ai_model">Model</label>
+        <select id="ai_model" ${canEdit ? '' : 'disabled'}>${ai.models.map((m) => `<option value="${esc(m.id)}"${m.id === ai.model ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select></div>
+      ${canEdit ? `<div class="actions" style="justify-content:flex-start">
+        <button class="btn primary" id="bAiSave">Kiểm tra & lưu</button>
+        ${ai.source === 'ui' ? '<button type="button" class="btn danger" id="bAiDel">Xoá key</button>' : ''}</div>` : '<p class="meta">Bạn chỉ có quyền xem.</p>'}
+      <div class="msg" id="mAi"></div>
+    </form></div>`;
+  if (!canEdit) return;
+  const form = $('fAi');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    submitting($('bAiSave'), async () => {
+      setMsg($('mAi'), '');
+      showFieldErrors(form, null);
+      const key = $('ai_api_key').value.trim();
+      try {
+        const r = await put('/api/settings/ai', { api_key: key || null, model: $('ai_model').value });
+        toast(r.message, 6000);
+        tabIntegrations(host, toolbar);
+      } catch (err) {
+        showFieldErrors(form, err, 'ai_');
+        if (!Object.keys(err.errors || {}).length) setMsg($('mAi'), err.message, 'err');
+      }
+    });
+  };
+  if ($('bAiDel')) {
+    $('bAiDel').onclick = async () => {
+      if (!(await confirmBox('Xoá key Anthropic', 'Xoá key đã nhập? "Tải CV lên" sẽ quay về đọc bằng bộ quy tắc (hoặc key trong cấu hình máy chủ nếu có).', { ok: 'Xoá key', danger: true }))) return;
+      try { const r = await del('/api/settings/ai'); toast(r.message, 6000); tabIntegrations(host, toolbar); } catch (e) { toast(e.message, 6000); }
+    };
+  }
 }

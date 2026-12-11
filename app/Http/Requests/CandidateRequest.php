@@ -33,7 +33,7 @@ class CandidateRequest extends FormRequest
         $create = $this->isMethod('post');
 
         return [
-            'full_name' => [$create ? 'required' : 'sometimes|required', 'string', 'max:255'],
+            'full_name' => [...($create ? ['required'] : ['sometimes', 'required']), 'string', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'current_title' => ['nullable', 'string', 'max:255'],

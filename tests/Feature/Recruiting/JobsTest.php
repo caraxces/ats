@@ -58,4 +58,13 @@ class JobsTest extends TestCase
     {
         $this->getJson('/api/jobs')->assertUnauthorized();
     }
+
+    public function test_drawer_save_sends_every_field_including_title(): void
+    {
+        // Drawer gửi cả form (có title): trước đây quy tắc "sometimes|required" viết sai làm PATCH này lỗi 500.
+        $job = JobOpening::create(['title' => 'Kế toán']);
+        $this->actingAs($this->hr())->patchJson("/api/jobs/{$job->id}", ['title' => 'Kế toán tổng hợp', 'headcount' => 2])
+            ->assertOk()->assertJsonPath('data.title', 'Kế toán tổng hợp');
+        $this->patchJson("/api/jobs/{$job->id}", ['title' => ''])->assertStatus(422)->assertJsonValidationErrors('title');
+    }
 }

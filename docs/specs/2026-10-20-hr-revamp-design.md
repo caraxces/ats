@@ -44,8 +44,8 @@ File CV và hồ sơ nằm trong `storage/app/private/{cvs,hr-docs}/{record_id}/
 - **Khoá**: huỷ ngay mọi phiên và token "ghi nhớ" của user.
 - **Mật khẩu**: tối thiểu 10 ký tự, kiểm tra danh sách mật khẩu đã lộ; bcrypt.
 - **Chống dò**: sai 5 lần trong 15 phút (theo email + IP) thì tạm chặn.
-- **2FA** (TOTP): bắt buộc với vai trò gốc admin; tuỳ chọn với vai trò khác. Admin chưa bật 2FA
-  chỉ dùng được màn hình bật 2FA.
+- **2FA** (TOTP): tuỳ chọn với mọi vai trò, kể cả admin. Ai muốn thì bật trong "Tài khoản"; đã bật thì
+  mỗi lần đăng nhập hỏi thêm mã 6 số (hoặc mã khôi phục). Admin đặt lại được 2FA cho người mất điện thoại.
 - **Nhật ký** `audit_logs`: đăng nhập thành công/thất bại/bị chặn, đăng xuất, đặt lại/đổi mật khẩu,
   tạo/mời/khoá/mở khoá user, đổi vai trò, sửa ma trận quyền, mọi thao tác xoá và duyệt dữ liệu nhân sự.
 

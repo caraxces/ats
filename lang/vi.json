@@ -1,0 +1,5 @@
+{
+    "The provided password was incorrect.": "Mật khẩu không đúng.",
+    "The provided two factor authentication code was invalid.": "Mã xác thực không đúng hoặc đã hết hạn. Nhập mã mới nhất đang hiện trên ứng dụng (mã đổi mỗi 30 giây) và kiểm tra điện thoại đang để giờ tự động.",
+    "The provided two factor recovery code was invalid.": "Mã khôi phục không đúng hoặc đã được dùng."
+}

@@ -93,11 +93,14 @@ class LoginTest extends TestCase
         $this->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'account_inactive');
     }
 
-    public function test_admin_without_two_factor_is_limited_to_me(): void
+    public function test_two_factor_is_optional_even_for_admin(): void
     {
+        // 2FA là tuỳ chọn: admin chưa bật vẫn đăng nhập thẳng và dùng mọi API.
         $admin = User::factory()->role('admin')->create();
-        $this->actingAs($admin)->getJson('/api/me')->assertOk()->assertJsonPath('two_factor_required', true);
-        $this->getJson('/api/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
+        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password-123'])->assertOk()->assertJson(['two_factor' => false]);
+        $this->assertAuthenticatedAs($admin);
+        $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('two_factor_required');
+        $this->getJson('/api/users')->assertOk();
     }
 
     public function test_admin_with_two_factor_gets_challenge_on_login(): void

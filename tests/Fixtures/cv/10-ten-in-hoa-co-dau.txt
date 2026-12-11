@@ -1,0 +1,32 @@
+ĐẶNG QUỐC BẢO
+Chuyên viên phân tích dữ liệu
+
+THÔNG TIN LIÊN HỆ
+Email: bao.dang.analytics@example.com
+Điện thoại: 0966 234 567
+Ngày sinh: 11/12/1993
+Địa chỉ: Quận Cầu Giấy, Hà Nội
+
+MỤC TIÊU NGHỀ NGHIỆP
+Ứng dụng dữ liệu để hỗ trợ ra quyết định kinh doanh, hướng tới vị trí trưởng nhóm phân tích trong 3 năm tới.
+
+KINH NGHIỆM
+08/2020 - Hiện tại: Chuyên viên phân tích dữ liệu - Ngân hàng ABC
+- Xây dựng dashboard báo cáo rủi ro tín dụng bằng Power BI.
+- Viết SQL và Python tự động hóa báo cáo hàng tuần, giảm 60% thời gian xử lý.
+
+HỌC VẤN
+09/2011 - 06/2015: Đại học Ngoại thương - Kinh tế đối ngoại
+
+KỸ NĂNG
+SQL, Python, Power BI, Excel
+
+CHỨNG CHỈ
+2022: Microsoft PL-300 Power BI Data Analyst
+2023: Google Data Analytics
+
+NGOẠI NGỮ
+Tiếng Anh TOEIC 800
+
+SỞ THÍCH
+Đá bóng, đọc sách kinh tế, cà phê

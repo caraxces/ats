@@ -37,7 +37,7 @@ Mật khẩu chung: `Demo-Pass-2026`
 
 | Email | Vai trò | Ghi chú |
 |---|---|---|
-| admin.demo@helidirect.com | Quản trị | Có 2FA. Lấy mã 6 số: `php artisan hr:otp` |
+| admin.demo@helidirect.com | Quản trị | Đã bật sẵn 2FA (tuỳ chọn) để thử luồng nhập mã: `php artisan hr:otp` |
 | hr.demo@helidirect.com | Nhân sự | Gần như đủ quyền, không cần 2FA. Dùng để test nhanh |
 | manager.demo@helidirect.com | Quản lý | Xem + ghi chú ứng viên, duyệt nghỉ phép |
 | staff.demo@helidirect.com | Nhân viên | Chỉ xem vị trí, danh bạ, nghỉ phép của mình |
@@ -79,5 +79,4 @@ Lưu ý: chạy test trên MariaDB sẽ **xoá dữ liệu local**. Chạy xong 
 | `Docker chưa chạy` | Mở Docker Desktop rồi chạy lại script |
 | Cổng 8010 / 33306 / 8025 bị chiếm | `PORT=8020 scripts/local.sh`, hoặc tắt chương trình đang dùng cổng (`lsof -i :8010`) |
 | Postman báo 419 | Chạy lại "Lấy cookie CSRF" |
-| Postman báo 403 `two_factor_required` | Tài khoản admin chưa nhập mã 2FA. Xem bước 4 ở trên |
 | Sửa JS/CSS mà không thấy đổi | Dùng `scripts/local.sh --dev`, hoặc `npm run build` |

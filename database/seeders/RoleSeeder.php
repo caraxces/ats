@@ -8,8 +8,8 @@ use App\Support\Access;
 use Illuminate\Database\Seeder;
 
 /**
- * 4 vai trò hệ thống + ma trận quyền mặc định. Chạy lại được (không ghi đè quyền đã chỉnh).
- * Khi chuyển dữ liệu, role_perms thật từ Supabase sẽ thay các giá trị mặc định này.
+ * 4 vai trò hệ thống + ma trận quyền mặc định, đúng như Supabase (đối chiếu ngày 2026-10-21).
+ * Chạy lại được (không ghi đè quyền đã chỉnh). Lệnh chuyển dữ liệu chép ma trận thật đè lên.
  */
 class RoleSeeder extends Seeder
 {
@@ -18,24 +18,30 @@ class RoleSeeder extends Seeder
         'hr' => [
             'candidates' => '*', 'jobs' => '*', 'offers' => '*', 'employees' => '*', 'contracts' => '*',
             'leave' => '*', 'onboarding' => '*', 'probation' => '*', 'mail' => '*', 'reports' => '*',
-            'backups' => ['view', 'create'], 'settings' => ['view', 'create', 'edit'],
+            'backups' => '*', 'settings' => '*',
         ],
         'manager' => [
-            'candidates' => ['view', 'comment'], 'jobs' => ['view'], 'offers' => ['view'],
-            'employees' => ['view'], 'leave' => ['view', 'create', 'approve'],
-            'onboarding' => ['view', 'edit'], 'probation' => ['view', 'create', 'comment'],
-            'mail' => ['view'], 'reports' => ['view'],
+            'candidates' => ['view', 'create', 'edit', 'comment'], 'jobs' => ['view', 'create', 'edit', 'comment'],
+            'offers' => ['view', 'create', 'edit', 'comment'], 'employees' => ['view', 'create', 'edit', 'comment'],
+            'leave' => ['view', 'create', 'edit', 'approve', 'comment'], 'onboarding' => ['view', 'create', 'edit', 'comment'],
+            'probation' => ['view', 'create', 'edit', 'comment'], 'mail' => ['view', 'create', 'edit', 'comment'],
+            'reports' => ['view', 'create', 'edit', 'comment'],
         ],
         'staff' => [
-            'jobs' => ['view'], 'employees' => ['view'], 'leave' => ['view', 'create'], 'onboarding' => ['view'],
+            'jobs' => ['view'], 'employees' => ['view', 'comment'], 'leave' => ['view', 'create', 'edit', 'comment'],
+            'onboarding' => ['view', 'comment'],
         ],
+    ];
+
+    private const LABELS = [
+        'admin' => 'Quản trị (toàn quyền)', 'hr' => 'Nhân sự (HR)', 'manager' => 'Quản lý', 'staff' => 'Nhân viên',
     ];
 
     public function run(): void
     {
         $sort = 10;
-        foreach (Access::BASES as $key => $label) {
-            Role::updateOrCreate(['key' => $key], ['label' => $label, 'base' => $key, 'sort' => $sort, 'is_system' => true]);
+        foreach (array_keys(Access::BASES) as $key) {
+            Role::firstOrCreate(['key' => $key], ['label' => self::LABELS[$key], 'base' => $key, 'sort' => $sort, 'is_system' => true]);
             $sort += 10;
         }
 

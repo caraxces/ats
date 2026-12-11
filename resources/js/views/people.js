@@ -1,0 +1,614 @@
+/*
+ * Hồ sơ nhân sự — chuyển từ viewPeople/openEmployee (index.html:743-810), contractsSectionHTML/openContract
+ * (index.html:964-1005) và openEmployeeDocs "Hồ sơ & giấy tờ" (index.html:2010-2094) của app cũ.
+ * Backend là hàng rào thật: ghi hồ sơ, hợp đồng, hồ sơ riêng & giấy tờ đều cần vai trò gốc admin/hr + đúng quyền.
+ */
+import { del, get, patch, post, put } from '../core/api.js';
+import { dayDiff, today } from '../core/dates.js';
+import { $, closeAll, confirmBox, esc, fmtDate, openDrawer, openModal, showFieldErrors, submitting, toast } from '../core/dom.js';
+import { wireXlsx, xlsxBar } from '../core/excel.js';
+import { openFileViewer } from '../core/fileviewer.js';
+import { fieldsHTML, readFields } from '../core/forms.js';
+import { isHR, perm } from '../core/session.js';
+
+export const READY = true;
+
+export const STATUS_LABEL = { probation: 'Thử việc', active: 'Chính thức', left: 'Đã nghỉ' };
+export const CONTRACT_TYPES = {
+  thu_viec: 'Thử việc', xd_12: 'Xác định 12 tháng', xd_24: 'Xác định 24 tháng',
+  khong_xd: 'Không xác định thời hạn', thoi_vu: 'Thời vụ / dịch vụ',
+};
+export const CONTRACT_STATUS = { draft: 'Nháp', active: 'Hiệu lực', expired: 'Hết hạn', terminated: 'Đã chấm dứt' };
+const RESULT_LABEL = { pass: 'Đạt — ký chính thức', extend: 'Gia hạn thử việc', fail: 'Không đạt' };
+const DOC_TYPES = [['cccd', 'CCCD/CMND'], ['hop_dong', 'Hợp đồng đã ký'], ['bang_cap', 'Bằng cấp / chứng chỉ'],
+  ['so_yeu', 'Sơ yếu lý lịch'], ['kham_suc_khoe', 'Giấy khám sức khoẻ'], ['bhxh', 'Giấy tờ BHXH'], ['khac', 'Khác']];
+const MAX_DOC_BYTES = 15 * 1024 * 1024;
+const CON_FILE_ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png';
+const conFileUrl = (id) => `/api/contracts/${id}/file`;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Chữ viết tắt avatar (2 chữ — giống sơ đồ tổ chức). */
+function empInitials(name) {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return '?';
+  if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
+  return (w[0][0] + w[w.length - 1][0]).toUpperCase();
+}
+function empAvColor(name) {
+  let h = 0;
+  const s = String(name || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return `hsl(${h % 360} 42% 86%)`;
+}
+
+function empAvatarInnerHTML(e, px) {
+  if (e.photo_url) {
+    return `<img src="${esc(e.photo_url)}" alt="" width="${px}" height="${px}" loading="lazy">`;
+  }
+  return esc(empInitials(e.full_name));
+}
+
+function empAvatarHTML(e, size, idAttr = '') {
+  const px = size === 'lg' ? 72 : 28;
+  const cls = size === 'lg' ? 'emp-av emp-av--lg' : 'emp-av emp-av--sm';
+  const id = idAttr ? ` id="${esc(idAttr)}"` : '';
+  if (e.photo_url) {
+    return `<span class="${cls}"${id}>${empAvatarInnerHTML(e, px)}</span>`;
+  }
+  return `<span class="${cls} emp-av--initials"${id} style="background:${empAvColor(e.full_name)}">${empAvatarInnerHTML(e, px)}</span>`;
+}
+
+function patchEmployeeInList(st, data) {
+  const i = st.employees.findIndex((x) => x.id === data.id);
+  if (i >= 0) st.employees[i] = { ...st.employees[i], ...data };
+}
+
+function wireEmployeePhoto(id, ctx) {
+  const canPhoto = isHR() && canEmp('edit');
+  if (!canPhoto) return;
+  const refreshAvRow = () => {
+    const emp = ctx.st.employees.find((x) => x.id === id);
+    const row = document.querySelector('.emp-av-row');
+    if (!row || !emp) return;
+    const btns = `<div class="emp-av-actions">
+        <button type="button" class="btn sm" id="ePhotoUp">${emp.photo_url ? 'Đổi ảnh' : 'Tải ảnh'}</button>
+        ${emp.photo_url ? '<button type="button" class="btn sm danger" id="ePhotoDel">Xoá ảnh</button>' : ''}
+      </div>`;
+    row.innerHTML = empAvatarHTML(emp, 'lg', 'eAv') + btns;
+    wireEmployeePhoto(id, ctx);
+  };
+  const pick = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+    inp.onchange = () => {
+      const f = inp.files[0];
+      if (!f) return;
+      if (f.size > MAX_PHOTO_BYTES) return toast('Ảnh tối đa 5 MB', 5000);
+      const fd = new FormData();
+      fd.append('photo', f);
+      const btn = $('ePhotoUp');
+      submitting(btn, async () => {
+        try {
+          const res = await post(`/api/employees/${id}/photo`, fd);
+          patchEmployeeInList(ctx.st, res.data);
+          refreshAvRow();
+          toast('Đã cập nhật ảnh đại diện');
+          ctx.draw?.();
+        } catch (err) {
+          toast(err.first('photo') || err.message, 6000);
+        }
+      });
+    };
+    inp.click();
+  };
+  if ($('ePhotoUp')) $('ePhotoUp').onclick = pick;
+  if ($('ePhotoDel')) {
+    $('ePhotoDel').onclick = async () => {
+      const ok = await confirmBox('Xoá ảnh', 'Xoá ảnh đại diện của nhân sự này?', { ok: 'Xoá', danger: true });
+      if (!ok) return;
+      submitting($('ePhotoDel'), async () => {
+        try {
+          const res = await del(`/api/employees/${id}/photo`);
+          patchEmployeeInList(ctx.st, res.data);
+          refreshAvRow();
+          toast('Đã xoá ảnh');
+          ctx.draw?.();
+        } catch (err) { toast(err.message, 6000); }
+      });
+    };
+  }
+}
+
+export const money = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('vi-VN'));
+
+/** Ghi hồ sơ / hợp đồng: backend đòi vai trò gốc admin|hr (RLS is_hr cũ) cộng quyền trong ma trận. */
+const canEmp = (a) => isHR() && perm('employees', a);
+const canCon = (a) => isHR() && perm('contracts', a);
+
+/** EMP_SPEC (index.html:745-760). Ô quản lý bỏ chính nhân sự đang sửa (selfId). */
+export function empSpec(employees, selfId = null) {
+  return [
+    { k: 'full_name', label: 'Họ tên *' },
+    { k: 'employee_code', label: 'Mã nhân viên' },
+    { k: 'title', label: 'Chức danh' },
+    { k: 'level', label: 'Cấp bậc', type: 'select', opts: [['', '—'], ['Director', 'Director'], ['Manager', 'Manager'], ['Leader', 'Leader'], ['Staff', 'Staff'], ['Intern', 'Intern']] },
+    { k: 'department', label: 'Phòng ban' },
+    { k: 'business_unit', label: 'Ngành hàng / BU' },
+    { k: 'email', label: 'Email công ty' },
+    { k: 'phone', label: 'Điện thoại' },
+    { k: 'manager_id', label: 'Quản lý trực tiếp', type: 'select', opts: [['', '— không có —'],
+      ...employees.filter((e) => e.id !== selfId).map((e) => [e.id, e.full_name + (e.title ? ` (${e.title})` : '')])] },
+    { k: 'start_date', label: 'Ngày vào làm', type: 'date' },
+    { k: 'employment_type', label: 'Loại hình', type: 'select', opts: [['', '—'], ['Full-time', 'Full-time'], ['Part-time', 'Part-time'], ['Thực tập', 'Thực tập'], ['Thời vụ', 'Thời vụ']] },
+    { k: 'status', label: 'Trạng thái', type: 'select', opts: Object.entries(STATUS_LABEL) },
+    { k: 'location', label: 'Nơi làm việc' },
+    { k: 'note', label: 'Ghi chú', type: 'textarea', wide: true, rows: 3 },
+  ];
+}
+
+/** CON_SPEC (index.html:966-976). */
+function conSpec(employees) {
+  return [
+    { k: 'employee_id', label: 'Nhân sự *', type: 'select', opts: [['', '— chọn —'], ...employees.map((e) => [e.id, e.full_name])] },
+    { k: 'contract_no', label: 'Số hợp đồng' },
+    { k: 'type', label: 'Loại hợp đồng', type: 'select', opts: Object.entries(CONTRACT_TYPES) },
+    { k: 'status', label: 'Trạng thái', type: 'select', opts: Object.entries(CONTRACT_STATUS) },
+    { k: 'signed_date', label: 'Ngày ký', type: 'date' },
+    { k: 'start_date', label: 'Hiệu lực từ', type: 'date' },
+    { k: 'end_date', label: 'Hết hạn (trống = không xác định)', type: 'date' },
+    { k: 'base_salary', label: 'Lương cơ bản (VND)', type: 'number' },
+    { k: 'note', label: 'Ghi chú', type: 'textarea', wide: true, rows: 3 },
+  ];
+}
+
+/** PRIVATE_SPEC (index.html:2011-2025). */
+const PRIVATE_SPEC = [
+  { k: 'dob', label: 'Ngày sinh', type: 'date' },
+  { k: 'gender', label: 'Giới tính', type: 'select', opts: [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ'], ['Khác', 'Khác']] },
+  { k: 'personal_email', label: 'Email cá nhân' },
+  { k: 'marital_status', label: 'Tình trạng hôn nhân', type: 'select', opts: [['', '—'], ['Độc thân', 'Độc thân'], ['Có gia đình', 'Có gia đình'], ['Ly hôn', 'Ly hôn'], ['Goá', 'Goá']] },
+  { k: 'id_number', label: 'Số CCCD/CMND' },
+  { k: 'id_issued_on', label: 'Ngày cấp', type: 'date' },
+  { k: 'id_issued_by', label: 'Nơi cấp' },
+  { k: 'tax_code', label: 'Mã số thuế cá nhân' },
+  { k: 'social_insurance_no', label: 'Số sổ BHXH' },
+  { k: 'health_insurance_place', label: 'Nơi KCB ban đầu' },
+  { k: 'dependents', label: 'Số người phụ thuộc', type: 'number' },
+  { k: 'bank_name', label: 'Ngân hàng' },
+  { k: 'bank_branch', label: 'Chi nhánh ngân hàng' },
+  { k: 'bank_account', label: 'Số tài khoản' },
+  { k: 'permanent_address', label: 'Hộ khẩu thường trú', wide: true },
+  { k: 'current_address', label: 'Chỗ ở hiện tại', wide: true },
+  { k: 'emergency_contact', label: 'Liên hệ khẩn cấp', wide: true },
+];
+
+const statusTag = (s) => `<span class="tag ${s === 'active' ? 'ok' : s === 'left' ? 'warn' : 'soon'}">${esc(STATUS_LABEL[s] || s)}</span>`;
+const failMsg = (form, err, prefix) => {
+  showFieldErrors(form, err, prefix);
+  if (!Object.keys(err.errors || {}).length) toast(err.message, 6000);
+};
+
+/* =================== Màn hình chính =================== */
+
+/** ctx.params.id: mở sẵn drawer của nhân sự đó (link "Mở trong Hồ sơ nhân sự" từ tab Nhân sự mới). */
+export async function renderPeople(view, toolbar, routeCtx = {}) {
+  const st = { employees: [], contracts: [], q: '', error: '' };
+  const showContracts = () => isHR() && perm('contracts', 'view');
+
+  toolbar.innerHTML = `<input type="search" id="pq" placeholder="Tìm tên, chức danh, phòng ban, email...">
+    <span class="spacer"></span>
+    ${canCon('create') ? '<button class="btn" id="btnAddCon">+ Hợp đồng</button>' : ''}
+    ${canEmp('create') ? '<button class="btn primary" id="btnAddEmp">+ Nhân sự</button>' : ''}
+    ${xlsxBar('employees', { module: 'employees', importable: isHR() })}`;
+
+  const empName = (id) => st.employees.find((e) => e.id === id)?.full_name || '';
+  const hit = (e) => !st.q || ['full_name', 'title', 'department', 'email', 'phone', 'employee_code']
+    .map((k) => e[k] || '').join(' ').toLowerCase().includes(st.q);
+
+  const draw = () => {
+    const rows = st.employees.filter(hit);
+    view.innerHTML = st.error ? `<div class="empty">${esc(st.error)}</div>` : rows.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr>
+        <th>Họ tên</th><th>Chức danh</th><th>Phòng ban</th><th>Email</th><th>Điện thoại</th><th>Quản lý</th><th>Trạng thái</th></tr></thead>
+      <tbody>${rows.map((e) => `<tr data-id="${esc(e.id)}" tabindex="0">
+        <td><span class="emp-name-cell">${empAvatarHTML(e, 'sm')}<span><b>${esc(e.full_name)}</b>${e.employee_code ? `<div class="meta">${esc(e.employee_code)}</div>` : ''}</span></span></td>
+        <td>${esc(e.title)}</td><td>${esc(e.department)}</td>
+        <td>${esc(e.email)}</td><td>${esc(e.phone)}</td><td>${esc(empName(e.manager_id))}</td>
+        <td>${statusTag(e.status)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${st.employees.length ? 'Không có nhân sự phù hợp.' : 'Chưa có nhân sự nào.'}</div>`;
+    view.querySelectorAll('tr[data-id]').forEach((tr) => {
+      const open = () => openEmployee(tr.dataset.id, ctx);
+      tr.onclick = open;
+      tr.onkeydown = (ev) => { if (ev.key === 'Enter') open(); };
+    });
+    if (showContracts() && !st.error) {
+      view.insertAdjacentHTML('beforeend', contractsSectionHTML(st.contracts, empName));
+      view.querySelectorAll('[data-con]').forEach((tr) => {
+        const open = () => openContract(st.contracts.find((c) => c.id === tr.dataset.con), ctx);
+        tr.onclick = open;
+        tr.onkeydown = (ev) => { if (ev.key === 'Enter') open(); };
+      });
+      wireXlsx(view, reload);
+    }
+  };
+
+  const reload = async () => {
+    try {
+      const [emps, cons] = await Promise.all([
+        get('/api/employees'),
+        showContracts() ? get('/api/contracts') : Promise.resolve({ data: [] }),
+      ]);
+      st.employees = emps.data;
+      st.contracts = cons.data;
+      st.error = '';
+    } catch (e) {
+      st.error = e.status === 403 ? 'Vai trò của bạn không xem được danh bạ nhân sự.' : e.message;
+    }
+    draw();
+  };
+  const ctx = { st, reload, empName, draw };
+
+  $('pq').oninput = (e) => { st.q = e.target.value.trim().toLowerCase(); draw(); };
+  if ($('btnAddEmp')) $('btnAddEmp').onclick = () => openNewEmployee(ctx);
+  if ($('btnAddCon')) $('btnAddCon').onclick = () => openNewContract(ctx);
+  wireXlsx(toolbar, reload);
+  await reload();
+  const openId = routeCtx.params?.id;
+  if (openId) {
+    if (st.employees.some((e) => e.id === openId)) openEmployee(openId, ctx);
+    else if (!st.error) toast('Không tìm thấy nhân sự này (có thể đã bị xoá).', 5000);
+  }
+}
+
+/* =================== Nhân sự =================== */
+
+function openNewEmployee(ctx) {
+  const spec = empSpec(ctx.st.employees);
+  openModal('Thêm nhân sự', `<form id="fEmpNew" novalidate><div class="row2">${fieldsHTML(spec, { status: 'probation', start_date: today() }, 'm')}</div>
+    <div class="actions"><button type="button" class="btn" id="mCancel">Huỷ</button><button class="btn primary" id="mSave">Lưu</button></div></form>`);
+  $('mCancel').onclick = closeAll;
+  $('fEmpNew').onsubmit = (ev) => {
+    ev.preventDefault();
+    const form = $('fEmpNew');
+    const o = readFields(spec, 'm', form);
+    if (!o.full_name) return toast('Cần nhập họ tên');
+    submitting($('mSave'), async () => {
+      try {
+        await post('/api/employees', o);
+        closeAll(); toast('Đã thêm nhân sự'); ctx.reload();
+      } catch (err) { failMsg(form, err, 'm_'); }
+    });
+  };
+}
+
+export async function openEmployee(id, ctx) {
+  const e = ctx.st.employees.find((x) => x.id === id);
+  if (!e) return;
+  const spec = empSpec(ctx.st.employees, id);
+  const canEdit = canEmp('edit');
+  const canPhoto = isHR() && canEdit;
+  const photoBtns = canPhoto
+    ? `<div class="emp-av-actions">
+        <button type="button" class="btn sm" id="ePhotoUp">${e.photo_url ? 'Đổi ảnh' : 'Tải ảnh'}</button>
+        ${e.photo_url ? '<button type="button" class="btn sm danger" id="ePhotoDel">Xoá ảnh</button>' : ''}
+      </div>`
+    : '';
+  openDrawer(e.full_name, `<div class="emp-av-row">${empAvatarHTML(e, 'lg', 'eAv')}${photoBtns}</div>
+    <form id="fEmp" novalidate><div class="row2">${fieldsHTML(spec, e)}</div>
+    <div class="actions">${canEmp('delete') ? '<button type="button" class="btn danger" id="eDel">Xoá</button>' : ''}
+      ${isHR() ? '<button type="button" class="btn" id="eDocs">Hồ sơ & giấy tờ</button>' : ''}
+      ${canEdit ? '<button class="btn primary" id="eSave">Lưu</button>' : ''}</div></form>
+    <div id="eMore"><p class="empty">Đang tải...</p></div>`);
+  const form = $('fEmp');
+  if (!canEdit) form.querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
+
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    if (!canEdit) return;
+    submitting($('eSave'), async () => {
+      try {
+        await patch(`/api/employees/${id}`, readFields(spec, 'f', form));
+        toast('Đã lưu');
+        await ctx.reload();
+        openEmployee(id, ctx);
+      } catch (err) { failMsg(form, err, 'f_'); }
+    });
+  };
+  if ($('eDel')) {
+    $('eDel').onclick = async () => {
+      const ok = await confirmBox('Xoá nhân sự', `Xoá nhân sự ${e.full_name}? Không khôi phục được. Hợp đồng, hồ sơ & giấy tờ, onboarding, đánh giá thử việc và đơn nghỉ của người này cũng bị xoá.`, { ok: 'Xoá', danger: true });
+      if (!ok) return openEmployee(id, ctx);
+      try { await del(`/api/employees/${id}`); closeAll(); toast('Đã xoá'); ctx.reload(); } catch (err) { toast(err.message, 6000); }
+    };
+  }
+  if ($('eDocs')) $('eDocs').onclick = () => openEmployeeDocs(e);
+  wireEmployeePhoto(id, ctx);
+
+  try {
+    const r = await get(`/api/employees/${id}`);
+    const box = $('eMore');
+    if (!box || $('dName')?.textContent !== e.full_name) return; // drawer đã đóng / đổi người
+    box.innerHTML = employeeExtrasHTML(r);
+  } catch (err) {
+    if ($('eMore')) $('eMore').innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+  }
+}
+
+/** Các mục chỉ đọc dưới form: hợp đồng, onboarding, đánh giá thử việc (index.html:800-805). */
+function employeeExtrasHTML(r) {
+  const cons = r.contracts || [];
+  let html = `<h4 class="ppl-h">Hợp đồng (${cons.length})</h4>
+    ${cons.map((c) => `<div class="meta">• ${esc(CONTRACT_TYPES[c.type] || c.type)} — ${esc(fmtDate(c.start_date))} → ${c.end_date ? esc(fmtDate(c.end_date)) : 'không thời hạn'}${c.base_salary ? ' — ' + money(c.base_salary) + 'đ' : ''}${c.has_file ? ` <a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener">📎</a>` : ''}</div>`).join('')
+      || '<div class="empty">Chưa có hợp đồng</div>'}`;
+  if (r.onboarding) {
+    const { done, total } = r.onboarding;
+    html += `<h4 class="ppl-h">Onboarding</h4>${total
+      ? `<div class="bar"><i style="width:${Math.round((done / total) * 100)}%"></i></div><div class="meta">${done}/${total} việc xong</div>`
+      : '<div class="empty">Chưa áp dụng mẫu onboarding</div>'}`;
+  }
+  if (r.reviews) {
+    html += `<h4 class="ppl-h">Đánh giá thử việc (${r.reviews.length})</h4>
+      ${r.reviews.map((v) => `<div class="meta">• ${esc(fmtDate(v.review_date))} — ${esc(v.total ?? '-')}/5 — ${esc(RESULT_LABEL[v.result] || 'chưa kết luận')}</div>`).join('')
+        || '<div class="empty">Chưa có đánh giá</div>'}`;
+  }
+  return html;
+}
+
+/* =================== Hợp đồng =================== */
+
+/** "Hợp đồng lao động": cảnh báo 30 ngày (chỉ HĐ Hiệu lực) + bảng (thẻ hết hạn tô màu theo ngày, mọi trạng thái). */
+function contractsSectionHTML(contracts, empName) {
+  const rows = contracts.map((c) => ({ ...c, emp: c.employee?.full_name || empName(c.employee_id) }));
+  const left = (c) => dayDiff(c.end_date);
+  const soon = rows.filter((c) => c.status === 'active' && c.end_date && left(c) >= 0 && left(c) <= 30);
+  return `<div class="ppl-sec-head"><h2 class="sec">Hợp đồng lao động (${rows.length})</h2><span class="spacer"></span>
+      ${xlsxBar('contracts', { module: 'contracts', importable: isHR() })}</div>
+    ${soon.length ? `<div class="panel ppl-soon">
+      <b>Sắp hết hạn trong 30 ngày (${soon.length})</b>
+      ${soon.map((c) => `<div class="meta">• ${esc(c.emp)} — ${esc(CONTRACT_TYPES[c.type] || c.type)} hết hạn ${esc(fmtDate(c.end_date))} (còn ${left(c)} ngày)</div>`).join('')}</div>` : ''}
+    ${rows.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr>
+      <th>Nhân sự</th><th>Số HĐ</th><th>Loại</th><th>Hiệu lực</th><th>Hết hạn</th><th>Lương CB</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody>${rows.map((c) => {
+        const late = c.end_date && left(c) < 0;
+        const near = c.end_date && left(c) >= 0 && left(c) <= 30;
+        return `<tr data-con="${esc(c.id)}" tabindex="0">
+          <td><b>${esc(c.emp)}</b></td><td>${esc(c.contract_no)}</td>
+          <td>${esc(CONTRACT_TYPES[c.type] || c.type)}</td>
+          <td>${esc(fmtDate(c.start_date))}</td>
+          <td>${c.end_date ? `<span class="tag ${late ? 'warn' : near ? 'soon' : ''}">${esc(fmtDate(c.end_date))}</span>` : '<span class="meta">không xác định</span>'}</td>
+          <td>${money(c.base_salary)}</td>
+          <td>${esc(CONTRACT_STATUS[c.status] || c.status)}</td>
+          <td>${c.has_file ? `<a href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener" title="Mở file" onclick="event.stopPropagation()">📎</a>` : ''}</td></tr>`;
+      }).join('')}</tbody></table></div>`
+      : '<div class="empty">Chưa có hợp đồng nào.</div>'}`;
+}
+
+function openNewContract(ctx) {
+  const spec = conSpec(ctx.st.employees);
+  openModal('Thêm hợp đồng', `<form id="fConNew" novalidate><div class="row2">${fieldsHTML(spec, { type: 'thu_viec', status: 'active', start_date: today() }, 'm')}</div>
+    <div class="field wide"><label for="m_conFile">File hợp đồng (tuỳ chọn)</label>
+    <input type="file" id="m_conFile" accept="${CON_FILE_ACCEPT}"></div>
+    <div class="actions"><button type="button" class="btn" id="mCancel">Huỷ</button><button class="btn primary" id="mSave">Lưu</button></div></form>`);
+  $('mCancel').onclick = closeAll;
+  $('fConNew').onsubmit = (ev) => {
+    ev.preventDefault();
+    const form = $('fConNew');
+    const o = readFields(spec, 'm', form);
+    if (!o.employee_id) return toast('Chọn nhân sự');
+    const pick = $('m_conFile')?.files?.[0];
+    if (pick && pick.size > MAX_DOC_BYTES) return toast('File quá 15MB', 5000);
+    submitting($('mSave'), async () => {
+      try {
+        const res = await post('/api/contracts', o);
+        const created = res.data;
+        if (pick) {
+          try {
+            const fd = new FormData();
+            fd.append('file', pick);
+            await post(`/api/contracts/${created.id}/file`, fd);
+            closeAll(); toast('Đã thêm hợp đồng và file'); ctx.reload();
+            return;
+          } catch (upErr) {
+            closeAll(); ctx.reload();
+            toast('Đã thêm hợp đồng nhưng tải file lên thất bại: ' + (upErr.first('file') || upErr.message), 8000);
+            return;
+          }
+        }
+        closeAll(); toast('Đã thêm hợp đồng'); ctx.reload();
+      } catch (err) { failMsg(form, err, 'm_'); }
+    });
+  };
+}
+
+function contractFileBlockHTML(c, canEdit) {
+  if (c.has_file) {
+    return `<div class="ppl-con-file" id="cFileBox"><h4 class="ppl-h">File hợp đồng</h4>
+      <div class="meta"><b>${esc(c.file_name)}</b></div>
+      <div class="actions">
+        <a class="btn sm" href="${esc(conFileUrl(c.id))}" target="_blank" rel="noopener">Mở</a>
+        ${canEdit ? '<button type="button" class="btn sm" id="cFileReplace">Thay file</button><button type="button" class="btn sm danger" id="cFileDel">Xoá file</button>' : ''}
+      </div></div>`;
+  }
+  if (canEdit) {
+    return `<div class="ppl-con-file" id="cFileBox"><h4 class="ppl-h">File hợp đồng</h4>
+      <div class="actions"><button type="button" class="btn sm" id="cFileUp">Tải file lên</button></div></div>`;
+  }
+  return '';
+}
+
+function wireContractFile(c, ctx, canEdit) {
+  const refreshFile = async (next) => {
+    Object.assign(c, next);
+    const box = $('cFileBox');
+    if (box) box.outerHTML = contractFileBlockHTML(c, canEdit);
+    wireContractFile(c, ctx, canEdit);
+    const i = ctx.st.contracts.findIndex((x) => x.id === c.id);
+    if (i >= 0) ctx.st.contracts[i] = { ...ctx.st.contracts[i], ...next };
+  };
+  const pickAndUpload = (btn) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = CON_FILE_ACCEPT;
+    inp.onchange = () => {
+      const f = inp.files[0];
+      if (!f) return;
+      if (f.size > MAX_DOC_BYTES) return toast('File quá 15MB', 5000);
+      const fd = new FormData();
+      fd.append('file', f);
+      submitting(btn, async () => {
+        try {
+          const res = await post(`/api/contracts/${c.id}/file`, fd);
+          await refreshFile(res.data);
+          toast('Đã tải lên ' + f.name);
+        } catch (err) { toast(err.first('file') || err.message, 6000); }
+      });
+    };
+    inp.click();
+  };
+  if ($('cFileUp')) $('cFileUp').onclick = () => pickAndUpload($('cFileUp'));
+  if ($('cFileReplace')) $('cFileReplace').onclick = () => pickAndUpload($('cFileReplace'));
+  if ($('cFileDel')) {
+    $('cFileDel').onclick = async () => {
+      if (!(await confirmBox('Xoá file', `Xoá file "${c.file_name}" khỏi hợp đồng này?`, { ok: 'Xoá', danger: true }))) return;
+      submitting($('cFileDel'), async () => {
+        try {
+          const res = await del(`/api/contracts/${c.id}/file`);
+          await refreshFile(res.data);
+          toast('Đã xoá file');
+        } catch (err) { toast(err.message, 6000); }
+      });
+    };
+  }
+}
+
+function openContract(c, ctx) {
+  if (!c) return;
+  const spec = conSpec(ctx.st.employees);
+  const canEdit = canCon('edit');
+  const name = c.employee?.full_name || ctx.empName(c.employee_id);
+  openDrawer('Hợp đồng — ' + name, `<form id="fCon" novalidate><div class="row2">${fieldsHTML(spec, c)}</div>
+    ${contractFileBlockHTML(c, canEdit)}
+    <div class="actions">${canCon('delete') ? '<button type="button" class="btn danger" id="cDel">Xoá</button>' : ''}
+      ${canEdit ? '<button class="btn primary" id="cSave">Lưu</button>' : ''}</div></form>`);
+  wireContractFile(c, ctx, canEdit);
+  const form = $('fCon');
+  if (!canEdit) form.querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    if (!canEdit) return;
+    submitting($('cSave'), async () => {
+      try {
+        await patch(`/api/contracts/${c.id}`, readFields(spec, 'f', form));
+        closeAll(); toast('Đã lưu'); ctx.reload();
+      } catch (err) { failMsg(form, err, 'f_'); }
+    });
+  };
+  if ($('cDel')) {
+    $('cDel').onclick = async () => {
+      if (!(await confirmBox('Xoá hợp đồng', `Xoá hợp đồng ${c.contract_no || 'này'} của ${name}? Không khôi phục được.`, { ok: 'Xoá', danger: true }))) {
+        return openContract(c, ctx);
+      }
+      try { await del(`/api/contracts/${c.id}`); closeAll(); toast('Đã xoá'); ctx.reload(); } catch (err) { toast(err.message, 6000); }
+    };
+  }
+}
+
+/* =================== Hồ sơ & giấy tờ (HR) =================== */
+
+async function openEmployeeDocs(e) {
+  let r;
+  try {
+    r = await get(`/api/employees/${e.id}/private`);
+  } catch (err) {
+    // Không đọc được thì không mở form, tránh lưu đè hồ sơ bằng ô trống (index.html:2034).
+    return toast(`Không đọc được hồ sơ cá nhân: ${err.message} — chưa mở form để tránh ghi đè`, 8000);
+  }
+  const canSave = canEmp('edit');
+  openDrawer('Hồ sơ & giấy tờ — ' + e.full_name, `
+    <form id="fPriv" novalidate><div class="row2">${fieldsHTML(PRIVATE_SPEC, r.data || {}, 'pv')}</div>
+    ${canSave ? '<div class="actions"><button class="btn primary" id="pvSave">Lưu hồ sơ</button></div>' : ''}</form>
+    <h4 class="ppl-h" id="docHead">Giấy tờ đính kèm</h4>
+    ${canEmp('create') ? `<div class="row2">
+      <div class="field"><label for="docType">Loại giấy tờ</label><select id="docType">${DOC_TYPES.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+      <div class="field"><label for="docExp">Hạn hiệu lực (nếu có)</label><input type="date" id="docExp"></div>
+    </div>
+    <div class="actions"><button type="button" class="btn" id="docPick">Chọn file & tải lên</button></div>` : ''}
+    <div id="docList"></div>`);
+  const form = $('fPriv');
+  if (!canSave) form.querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
+  drawDocs(e, r.documents || []);
+
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    if (!canSave) return;
+    submitting($('pvSave'), async () => {
+      try {
+        await put(`/api/employees/${e.id}/private`, readFields(PRIVATE_SPEC, 'pv', form));
+        toast('Đã lưu hồ sơ cá nhân');
+      } catch (err) { failMsg(form, err, 'pv_'); }
+    });
+  };
+
+  if ($('docPick')) {
+    $('docPick').onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.onchange = () => {
+        const f = inp.files[0];
+        if (!f) return;
+        if (f.size > MAX_DOC_BYTES) return toast('File quá 15MB', 5000);
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('doc_type', $('docType').value);
+        if ($('docExp').value) fd.append('expires_on', $('docExp').value);
+        submitting($('docPick'), async () => {
+          try {
+            const res = await post(`/api/employees/${e.id}/documents`, fd);
+            $('docExp').value = '';
+            drawDocs(e, res.documents);
+            toast('Đã tải lên ' + f.name);
+          } catch (err) { toast('Upload lỗi: ' + (err.first('file') || err.first('doc_type') || err.message), 6000); }
+        });
+      };
+      inp.click();
+    };
+  }
+}
+
+/** Danh sách giấy tờ — vẽ lại riêng, không đụng form hồ sơ (giữ chỗ đang sửa chưa lưu). */
+function drawDocs(e, docs) {
+  const box = $('docList');
+  if (!box) return;
+  $('docHead').textContent = `Giấy tờ đính kèm (${docs.length})`;
+  const label = (t) => DOC_TYPES.find((x) => x[0] === t)?.[1] || t;
+  const canDel = canEmp('delete');
+  box.innerHTML = docs.map((x) => `<div class="ppl-doc">
+      <span class="tag">${esc(label(x.doc_type))}</span>
+      <div class="ppl-doc-name"><b>${esc(x.file_name)}</b><div class="meta">${esc(fmtDate(x.uploaded_at))}${x.expires_on ? ' · hạn ' + esc(fmtDate(x.expires_on)) : ''}</div></div>
+      <button type="button" class="btn sm" data-doc="${esc(x.id)}">Mở</button>
+      ${canDel ? `<button type="button" class="btn sm danger" data-docdel="${esc(x.id)}">Xoá</button>` : ''}</div>`).join('')
+    || '<div class="empty">Chưa có giấy tờ nào</div>';
+
+  box.querySelectorAll('[data-doc]').forEach((b) => {
+    const x = docs.find((d) => d.id === b.dataset.doc);
+    b.onclick = () => openFileViewer({ url: `/api/employee-documents/${x.id}/file`, filename: x.file_name, title: `${label(x.doc_type)} — ${e.full_name}` });
+  });
+  // Xác nhận ngay trên nút (bấm lần hai), để không đóng drawer và mất chỗ đang sửa ở form hồ sơ.
+  box.querySelectorAll('[data-docdel]').forEach((b) => {
+    b.onclick = () => {
+      if (!b.dataset.armed) {
+        b.dataset.armed = '1';
+        b.textContent = 'Bấm lần nữa để xoá';
+        setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Xoá'; } }, 4000);
+        return;
+      }
+      submitting(b, async () => {
+        try {
+          const res = await del(`/api/employee-documents/${b.dataset.docdel}`);
+          drawDocs(e, res.documents);
+          toast(res.message || 'Đã xoá', res.message === 'Đã xoá' ? 2800 : 7000);
+        } catch (err) { toast(err.message, 6000); }
+      });
+    };
+  });
+}

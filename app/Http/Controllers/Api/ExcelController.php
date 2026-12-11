@@ -6,8 +6,6 @@ use App\Excel\Column;
 use App\Excel\Importer;
 use App\Excel\ImportError;
 use App\Excel\Sheet;
-use App\Excel\Sheets\CandidatesSheet;
-use App\Excel\Sheets\JobsSheet;
 use App\Http\Controllers\Controller;
 use App\Support\Access;
 use App\Support\Audit;
@@ -20,11 +18,26 @@ use Illuminate\Http\Request;
  */
 class ExcelController extends Controller
 {
-    /** Thêm sheet mới khi chuyển từng module. */
-    private const SHEETS = [
-        'jobs' => JobsSheet::class,
-        'candidates' => CandidatesSheet::class,
-    ];
+    /**
+     * Mọi lớp trong app/Excel/Sheets/*Sheet.php, khoá theo Sheet::entity() — module mới chỉ cần thêm file.
+     *
+     * @return array<string, class-string<Sheet>>
+     */
+    public static function sheets(): array
+    {
+        static $map = null;
+        if ($map === null) {
+            $map = [];
+            foreach (glob(app_path('Excel/Sheets/*Sheet.php')) as $file) {
+                $class = 'App\\Excel\\Sheets\\'.basename($file, '.php');
+                if (is_subclass_of($class, Sheet::class)) {
+                    $map[$class::entity()] = $class;
+                }
+            }
+        }
+
+        return $map;
+    }
 
     public function template(Request $request, string $entity): JsonResponse
     {
@@ -92,7 +105,7 @@ class ExcelController extends Controller
 
     private function sheet(Request $request, string $entity, string $action): Sheet
     {
-        $class = self::SHEETS[$entity] ?? abort(404, 'Không có mẫu Excel cho mục này.');
+        $class = self::sheets()[$entity] ?? abort(404, 'Không có mẫu Excel cho mục này.');
         $sheet = new $class;
         if (! $request->user()->hasPerm($sheet->module(), $action)) {
             abort(403, sprintf('Vai trò của bạn không có quyền %s ở nhóm "%s".',

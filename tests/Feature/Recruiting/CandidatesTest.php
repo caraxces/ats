@@ -68,10 +68,10 @@ class CandidatesTest extends TestCase
     {
         $c = $this->cand();
         $hr = $this->hr();
-        $this->actingAs($hr)->patchJson("/api/candidates/{$c->id}", ['phone' => '0912345678', 'stage' => 'interview'])
-            ->assertOk()->assertJsonPath('data.phone', '0912345678')->assertJsonPath('data.stage', 'interview');
+        $this->actingAs($hr)->patchJson("/api/candidates/{$c->id}", ['phone' => '0912345678', 'stage' => 'technical'])
+            ->assertOk()->assertJsonPath('data.phone', '0912345678')->assertJsonPath('data.stage', 'technical');
         $this->getJson("/api/candidates/{$c->id}")->assertOk()
-            ->assertJsonPath('events.0.type', 'stage_change')->assertJsonPath('events.0.to_stage', 'interview')
+            ->assertJsonPath('events.0.type', 'stage_change')->assertJsonPath('events.0.to_stage', 'technical')
             ->assertJsonPath('events.0.author', $hr->name)->assertJsonPath('events.1.type', 'created');
         $this->assertTrue(AuditLog::where('action', 'candidates.stage')->exists());
         $this->patchJson("/api/candidates/{$c->id}", ['cv_text' => 'x'])->assertStatus(422);
@@ -128,10 +128,10 @@ class CandidatesTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'candidates.delete')->where('subject_id', $c->id)->exists());
     }
 
-    public function test_manager_can_view_and_comment_only(): void
+    public function test_view_and_comment_role_cannot_change_anything(): void
     {
         $c = $this->cand();
-        $this->actingAs(User::factory()->role('manager')->create());
+        $this->actingAs($this->userWithPerms(['candidates.view', 'candidates.comment']));
         $this->getJson('/api/candidates')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson("/api/candidates/{$c->id}")->assertOk();
         $this->getJson('/api/stages')->assertOk()->assertJsonCount(7, 'data');
@@ -142,6 +142,15 @@ class CandidatesTest extends TestCase
         $this->deleteJson("/api/candidates/{$c->id}")->assertForbidden();
         $this->postJson('/api/candidates/parse-cv', ['text' => str_repeat('x', 50)])->assertForbidden();
         $this->assertSame('new', $c->fresh()->stage);
+    }
+
+    public function test_default_manager_matrix_matches_supabase(): void
+    {
+        // Ma trận thật (Supabase): quản lý tạo/sửa/ghi chú ứng viên được, không xoá được.
+        $c = $this->cand();
+        $this->actingAs(User::factory()->role('manager')->create());
+        $this->patchJson("/api/candidates/{$c->id}/stage", ['stage' => 'phone'])->assertOk();
+        $this->deleteJson("/api/candidates/{$c->id}")->assertForbidden();
     }
 
     public function test_staff_is_forbidden_everywhere(): void
@@ -189,5 +198,14 @@ class CandidatesTest extends TestCase
 
         $this->actingAs(User::factory()->create())->getJson('/api/jobs')->assertOk()
             ->assertJsonMissingPath('data.0.candidates_count');
+    }
+
+    public function test_drawer_save_with_full_name(): void
+    {
+        $c = Candidate::create(['full_name' => 'A']);
+        $this->actingAs(User::factory()->role('hr')->create())
+            ->patchJson("/api/candidates/{$c->id}", ['full_name' => 'Trần Thị B', 'stage' => 'phone'])
+            ->assertOk()->assertJsonPath('data.full_name', 'Trần Thị B');
+        $this->patchJson("/api/candidates/{$c->id}", ['full_name' => ''])->assertStatus(422)->assertJsonValidationErrors('full_name');
     }
 }

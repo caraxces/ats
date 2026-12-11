@@ -40,13 +40,13 @@ class CandidateCvTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'candidates.cv_upload')->exists());
 
         $res = $this->get("/api/candidates/{$c->id}/cv")->assertOk();
-        $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('inline', $res->headers->get('Content-Disposition'));
         $this->assertSame('%PDF-1.4 cv', $res->streamedContent());
 
         // Tải CV khác: file cũ bị xoá, chỉ còn file mới.
-        $this->post("/api/candidates/{$c->id}/cv", ['file' => UploadedFile::fake()->createWithContent('cv.docx', 'docx')], ['Accept' => 'application/json'])
+        $this->post("/api/candidates/{$c->id}/cv", ['file' => UploadedFile::fake()->createWithContent('khac.pdf', '%PDF-1.4 hai')], ['Accept' => 'application/json'])
             ->assertCreated();
-        $this->assertSame(['cvs/'.$c->id.'/cv.docx'], Storage::disk('local')->allFiles('cvs/'.$c->id));
+        $this->assertSame(['cvs/'.$c->id.'/khac.pdf'], Storage::disk('local')->allFiles('cvs/'.$c->id));
 
         $this->deleteJson("/api/candidates/{$c->id}/cv")->assertOk()->assertJsonPath('data.cv_path', null);
         $this->assertSame([], Storage::disk('local')->allFiles('cvs/'.$c->id));
@@ -86,8 +86,8 @@ class CandidateCvTest extends TestCase
         $c->forceFill(['cv_path' => "{$c->id}/a.pdf", 'cv_filename' => 'a.pdf'])->save();
         $file = fn () => ['file' => UploadedFile::fake()->createWithContent('cv.pdf', 'x')];
 
-        // Quản lý: xem/tải CV được, không tải lên/xoá được.
-        $this->actingAs(User::factory()->role('manager')->create());
+        // Chỉ có quyền xem: tải CV về được, không tải lên/xoá được.
+        $this->actingAs($this->userWithPerms(['candidates.view']));
         $this->get("/api/candidates/{$c->id}/cv")->assertOk()->assertStreamed();
         $this->post("/api/candidates/{$c->id}/cv", $file(), ['Accept' => 'application/json'])->assertForbidden();
         $this->deleteJson("/api/candidates/{$c->id}/cv")->assertForbidden();
@@ -112,12 +112,12 @@ class CandidateCvTest extends TestCase
         $user = User::factory()->role('nhap')->create();
         $this->actingAs($user);
         $id = $this->postJson('/api/candidates', ['full_name' => 'Mới'])->assertCreated()->json('data.id');
-        $up = fn () => $this->post("/api/candidates/{$id}/cv", ['file' => UploadedFile::fake()->createWithContent('cv.pdf', 'x')], ['Accept' => 'application/json']);
+        $up = fn () => $this->post("/api/candidates/{$id}/cv", ['file' => UploadedFile::fake()->createWithContent('cv.pdf', '%PDF-1.4 x')], ['Accept' => 'application/json']);
         $up()->assertCreated();
         $up()->assertForbidden(); // đã có CV: thay CV cần quyền sửa
         $someoneElse = Candidate::create(['full_name' => 'Của người khác']);
         $someoneElse->forceFill(['created_by' => User::factory()->role('hr')->create()->id])->save();
-        $this->post("/api/candidates/{$someoneElse->id}/cv", ['file' => UploadedFile::fake()->createWithContent('cv.pdf', 'x')], ['Accept' => 'application/json'])
+        $this->post("/api/candidates/{$someoneElse->id}/cv", ['file' => UploadedFile::fake()->createWithContent('cv.pdf', '%PDF-1.4 x')], ['Accept' => 'application/json'])
             ->assertForbidden();
     }
 

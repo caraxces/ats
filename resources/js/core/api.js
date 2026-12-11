@@ -17,9 +17,8 @@ export class ApiError extends Error {
   }
 }
 
-const hooks = { unauthorized: null, twoFactorRequired: null };
+const hooks = { unauthorized: null };
 export const onUnauthorized = (fn) => { hooks.unauthorized = fn; };
-export const onTwoFactorRequired = (fn) => { hooks.twoFactorRequired = fn; };
 
 function xsrf() {
   const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
@@ -54,13 +53,21 @@ export async function api(method, url, data, { quiet401 = false } = {}) {
     await fetch('/login', { credentials: 'same-origin', headers: { Accept: 'text/html' } });
     res = await send(method, url, data);
   }
+  // Database của hosting thỉnh thoảng chập chờn (quá tải / khởi động lại): GET thử lại 2 lần thay vì hiện trang trống.
+  for (const wait of method === 'GET' ? [1000, 2500] : []) {
+    if (![500, 502, 503, 504].includes(res.status)) break;
+    await new Promise((r) => setTimeout(r, wait));
+    res = await send(method, url, data);
+  }
   const body = await parse(res);
   if (!res.ok) {
     const err = new ApiError(res.status, body);
     if (res.status === 419) err.message = 'Phiên làm việc đã hết hạn. Tải lại trang rồi thử lại.';
     if (res.status === 401 && !quiet401 && hooks.unauthorized) hooks.unauthorized(err);
-    if (res.status === 403 && err.code === 'two_factor_required' && hooks.twoFactorRequired) hooks.twoFactorRequired(err);
-    if (res.status >= 500 && !body?.message) err.message = 'Máy chủ gặp lỗi. Thử lại sau ít phút.';
+    // Laravel production chỉ trả "Server Error" (hoặc trang HTML) — thay bằng câu người dùng hiểu được.
+    if (res.status >= 500 && (!body?.message || body.message === 'Server Error' || /^\s*</.test(body.message))) {
+      err.message = 'Máy chủ đang quá tải hoặc mất kết nối dữ liệu (dữ liệu không mất). Tải lại trang sau ít phút.';
+    }
     throw err;
   }
   return body;

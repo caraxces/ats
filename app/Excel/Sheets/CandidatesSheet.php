@@ -16,6 +16,11 @@ final class CandidatesSheet extends Sheet
     /** @var Collection<int, JobOpening>|null nạp một lần cho cả file */
     private ?Collection $jobs = null;
 
+    public static function entity(): string
+    {
+        return 'candidates';
+    }
+
     public function label(): string
     {
         return 'Ứng viên';

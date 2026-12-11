@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fe411182-c059-5fa5-8ee6-dc26e6205287",
     "name": "Helidirect HR API",
-    "description": "API của hr.helidirect.io (Laravel). Đăng nhập bằng phiên cookie + CSRF.\n\n1. Chọn environment (Local hoặc Production).\n2. Chạy \"0. Bắt đầu → Lấy cookie CSRF\" rồi \"Đăng nhập\".\n3. Gọi API bất kỳ. Request tạo dữ liệu tự lưu id (jobId, candidateId, userId) cho các request sau.\n\nLỗi thường gặp: 401 = chưa đăng nhập · 403 = vai trò không có quyền (hoặc admin chưa bật 2FA) · 419 = token CSRF cũ, chạy lại \"Lấy cookie CSRF\" · 422 = dữ liệu không hợp lệ (xem `errors`).",
+    "description": "API của hr.helidirect.io (Laravel). Đăng nhập bằng phiên cookie + CSRF.\n\n1. Chọn environment (Local hoặc Production).\n2. Chạy \"0. Bắt đầu → Lấy cookie CSRF\" rồi \"Đăng nhập\".\n3. Gọi API bất kỳ. Request tạo dữ liệu tự lưu id (jobId, candidateId, userId) cho các request sau.\n\nLỗi thường gặp: 401 = chưa đăng nhập · 403 = vai trò không có quyền · 419 = token CSRF cũ, chạy lại \"Lấy cookie CSRF\" · 422 = dữ liệu không hợp lệ (xem `errors`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -39,6 +39,10 @@
       "value": ""
     },
     {
+      "key": "reminderId",
+      "value": ""
+    },
+    {
       "key": "jobId",
       "value": ""
     },
@@ -53,6 +57,34 @@
     {
       "key": "roleKey",
       "value": "truong_nhom_td"
+    },
+    {
+      "key": "employeeId",
+      "value": ""
+    },
+    {
+      "key": "contractId",
+      "value": ""
+    },
+    {
+      "key": "onbTemplateId",
+      "value": ""
+    },
+    {
+      "key": "onbItemId",
+      "value": ""
+    },
+    {
+      "key": "reviewId",
+      "value": ""
+    },
+    {
+      "key": "leaveId",
+      "value": ""
+    },
+    {
+      "key": "offerId",
+      "value": ""
     },
     {
       "key": "totpSecret",
@@ -102,7 +134,7 @@
                 "login"
               ]
             },
-            "description": "200 `{\"two_factor\": false}` = đã đăng nhập. `{\"two_factor\": true}` = tài khoản có 2FA → chạy \"Nhập mã 2FA\". Sai 5 lần trong 15 phút (theo email + IP) thì bị chặn.",
+            "description": "200 `{\"two_factor\": false}` = đã đăng nhập. `{\"two_factor\": true}` = tài khoản đã tự bật 2FA → chạy \"Nhập mã 2FA\". Sai 5 lần trong 15 phút (theo email + IP) thì bị chặn.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"remember\": false\n}",
@@ -164,7 +196,7 @@
                 "me"
               ]
             },
-            "description": "`two_factor_required: true` = admin chưa bật 2FA; mọi API khác trả 403 `two_factor_required`."
+            "description": "`user.two_factor` = tài khoản đã bật 2FA (tuỳ chọn) hay chưa."
           },
           "event": [],
           "_postman_id": "ce175011-7a62-52a8-98d3-a15e7bfa94e1"
@@ -541,13 +573,117 @@
                 "two-factor-authentication"
               ]
             },
-            "description": "Admin tắt xong sẽ bị buộc bật lại."
+            "description": "Tắt 2FA của chính mình (2FA là tuỳ chọn)."
           },
           "event": [],
           "_postman_id": "8abb0457-6bd1-56c6-8a2a-fc6e1df50ba1"
         }
       ],
       "_postman_id": "a1ea37f7-2f08-527d-9612-b0c98d4be257"
+    },
+    {
+      "name": "1b. Tổng quan & nhắc việc",
+      "description": "",
+      "item": [
+        {
+          "name": "Số liệu tổng quan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard"
+              ]
+            },
+            "description": "Ô số liệu và biểu đồ chỉ có cho module bạn được xem. reminders = null nếu vai trò không xem được nhắc việc."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().reminders[0].id;",
+                  "  if (v) pm.collectionVariables.set('reminderId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "a9376725-6a60-5244-a2d7-405deeb4a2e6"
+        },
+        {
+          "name": "Quét nhắc việc ngay",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reminders/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reminders",
+                "refresh"
+              ]
+            },
+            "description": "admin/hr/manager có quyền Báo cáo. Tự chạy 8:00 mỗi ngày."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) console.log(pm.response.json().message);"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "b530a09f-4d16-56f6-86e6-2f246274e36f"
+        },
+        {
+          "name": "Đánh dấu đã xử lý",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reminders/{{reminderId}}/done",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reminders",
+                "{{reminderId}}",
+                "done"
+              ]
+            },
+            "description": "Chỉ HR. Lấy reminderId từ reminders[].id của \"Số liệu tổng quan\"."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Tự lấy nhắc việc đầu tiên nếu chưa đặt reminderId",
+                  "if (!pm.collectionVariables.get('reminderId')) console.warn('Chạy \"Số liệu tổng quan\" trước');"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "94017ec3-cf83-529c-bd37-38cd30f13b77"
+        }
+      ],
+      "_postman_id": "c69fc7a1-f059-506d-a3b7-241bf821db38"
     },
     {
       "name": "2. Người dùng (quyền settings)",
@@ -1461,7 +1597,1026 @@
       "_postman_id": "2006cf57-0f2b-5fb2-b6ab-035ae42740bd"
     },
     {
-      "name": "7. Excel (entity = jobs | candidates)",
+      "name": "6b. Hồ sơ nhân sự & hợp đồng (quyền employees, contracts)",
+      "description": "",
+      "item": [
+        {
+          "name": "Danh sách chọn nhân sự",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee-options"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "12dfaff2-0d72-5ab0-ae32-aa2235e7ebf4"
+        },
+        {
+          "name": "Danh sách nhân sự",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "45b68c9f-0967-561f-8ff4-483eb4f3b578"
+        },
+        {
+          "name": "Tạo nhân sự",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees"
+              ]
+            },
+            "description": "status = probation | active | left.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Lê Văn C\",\n  \"employee_code\": \"VNM-HD-999\",\n  \"title\": \"Data Analyst\",\n  \"level\": \"Staff\",\n  \"department\": \"Marketing\",\n  \"email\": \"c.le@helidirect.com\",\n  \"phone\": \"0901234567\",\n  \"start_date\": \"2026-10-21\",\n  \"employment_type\": \"Full-time\",\n  \"status\": \"probation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data.id;",
+                  "  if (v) pm.collectionVariables.set('employeeId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "639d14da-4435-55a5-84e6-d2c3a9804a88"
+        },
+        {
+          "name": "Chi tiết",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "e190b275-a9c4-5dd3-8ace-28bd25cf3339"
+        },
+        {
+          "name": "Sửa",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Senior Data Analyst\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "ad4c03a0-4548-5b9c-901c-482dd27c6808"
+        },
+        {
+          "name": "Hồ sơ riêng + giấy tờ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/private",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "private"
+              ]
+            },
+            "description": "Chỉ HR hoặc chính người đó."
+          },
+          "event": [],
+          "_postman_id": "cf913f22-7d9e-57e7-801c-3840c6c82ba8"
+        },
+        {
+          "name": "Lưu hồ sơ riêng",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/private",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "private"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dob\": \"1998-05-20\",\n  \"gender\": \"Nữ\",\n  \"tax_code\": \"8888888888\",\n  \"dependents\": 0,\n  \"bank_name\": \"VCB\",\n  \"current_address\": \"Q.1, HCM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "d9ab6a4a-333c-5195-aa90-9cdde9aa62c5"
+        },
+        {
+          "name": "Tải giấy tờ lên",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "documents"
+              ]
+            },
+            "description": "multipart: file + doc_type, note, expires_on.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "doc_type",
+                  "value": "cccd",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [],
+          "_postman_id": "f3a40082-cff5-5754-96c9-d9cef3e560e9"
+        },
+        {
+          "name": "Danh sách hợp đồng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/contracts?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contracts"
+              ],
+              "query": [
+                {
+                  "key": "employee_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "HR thấy tất cả; người khác chỉ thấy hợp đồng của mình."
+          },
+          "event": [],
+          "_postman_id": "0919110b-eb1c-5105-bef9-fdaac7399641"
+        },
+        {
+          "name": "Tạo hợp đồng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contracts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contracts"
+              ]
+            },
+            "description": "Chỉ HR. type: thu_viec | xd_12 | xd_24 | ... status: draft | active | expired | terminated.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employee_id\": \"{{employeeId}}\",\n  \"contract_no\": \"HD-2026-099\",\n  \"type\": \"thu_viec\",\n  \"status\": \"active\",\n  \"start_date\": \"2026-10-21\",\n  \"end_date\": \"2026-12-20\",\n  \"base_salary\": 15000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data.id;",
+                  "  if (v) pm.collectionVariables.set('contractId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "07021f12-1b00-5a35-96cc-1c2d921c80d5"
+        },
+        {
+          "name": "Sửa hợp đồng",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contracts/{{contractId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contracts",
+                "{{contractId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Gia hạn 1 tháng\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "288100c6-a9cc-5774-82f5-d23da4aaae2e"
+        }
+      ],
+      "_postman_id": "71548197-818e-583c-b5ca-f5079061be5c"
+    },
+    {
+      "name": "6c. Nhân sự mới — onboarding & thử việc",
+      "description": "",
+      "item": [
+        {
+          "name": "Danh sách nhân sự mới",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/newhire",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "newhire"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "17b70d37-40e6-5a85-9256-11d56c556ec0"
+        },
+        {
+          "name": "Mẫu onboarding",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/onboarding-templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "onboarding-templates"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data[0].id;",
+                  "  if (v) pm.collectionVariables.set('onbTemplateId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "cd56b1be-c437-5e58-8b1a-a9b40589bc52"
+        },
+        {
+          "name": "Áp mẫu cho nhân sự",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/onboarding/apply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "onboarding",
+                "apply"
+              ]
+            },
+            "description": "Hạn mỗi việc = ngày vào làm + day_offset.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\": \"{{onbTemplateId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "c74806bc-7862-545f-938a-cc84470404ac"
+        },
+        {
+          "name": "Checklist của nhân sự",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/onboarding",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "onboarding"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data[0].id;",
+                  "  if (v) pm.collectionVariables.set('onbItemId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "020a75ff-6f59-57fd-b931-c8b6ce307dec"
+        },
+        {
+          "name": "Đánh dấu xong",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/onboarding-items/{{onbItemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "onboarding-items",
+                "{{onbItemId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"done\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "7c6ffa53-d072-532c-91b2-5842064b3867"
+        },
+        {
+          "name": "Tạo đánh giá thử việc",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/probation-reviews",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "probation-reviews"
+              ]
+            },
+            "description": "result: pass | extend | fail. Điểm 1–5 theo tiêu chí.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employee_id\": \"{{employeeId}}\",\n  \"review_date\": \"2026-12-15\",\n  \"reviewer\": \"Nguyễn Văn A\",\n  \"result\": \"pass\",\n  \"scores\": {\n    \"chuyen_mon\": 4,\n    \"tien_do\": 4,\n    \"thai_do\": 5\n  },\n  \"strengths\": \"Chủ động\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data.id;",
+                  "  if (v) pm.collectionVariables.set('reviewId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "a9437f57-6de8-5871-bb74-4f266b896fc2"
+        },
+        {
+          "name": "Danh sách đánh giá",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/probation-reviews?employee_id={{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "probation-reviews"
+              ],
+              "query": [
+                {
+                  "key": "employee_id",
+                  "value": "{{employeeId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "297c364d-f16a-5166-bf99-b653e9da9888"
+        },
+        {
+          "name": "Xác nhận đạt thử việc",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}/probation/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}",
+                "probation",
+                "confirm"
+              ]
+            },
+            "description": "Cần probation.approve. Chuyển trạng thái nhân sự sang Chính thức."
+          },
+          "event": [],
+          "_postman_id": "c78da1a9-7f6a-5130-a9f2-cbd624743771"
+        }
+      ],
+      "_postman_id": "f9010d9d-8384-5bfb-a82f-5e10f59942a2"
+    },
+    {
+      "name": "6d. Nghỉ phép (quyền leave)",
+      "description": "",
+      "item": [
+        {
+          "name": "Loại nghỉ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-types"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "6573d987-8043-5394-ba76-72d609293335"
+        },
+        {
+          "name": "Danh sách đơn",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-requests"
+              ]
+            },
+            "description": "HR thấy tất cả; người khác thấy đơn của mình + cấp dưới trực tiếp."
+          },
+          "event": [],
+          "_postman_id": "9daa953b-e6f6-5865-855a-ba883e59fb56"
+        },
+        {
+          "name": "Tạo đơn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-requests"
+              ]
+            },
+            "description": "Tài khoản phải gắn với hồ sơ nhân sự. days bỏ trống = tự tính ngày làm việc.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type_key\": \"annual\",\n  \"start_date\": \"2026-11-02\",\n  \"end_date\": \"2026-11-03\",\n  \"reason\": \"Việc gia đình\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data.id;",
+                  "  if (v) pm.collectionVariables.set('leaveId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "ff1a0546-f5a0-5039-85a2-1b06580393c7"
+        },
+        {
+          "name": "Duyệt / từ chối",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-requests/{{leaveId}}/decide",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-requests",
+                "{{leaveId}}",
+                "decide"
+              ]
+            },
+            "description": "Cần leave.approve. status = approved | rejected, note khi từ chối.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "fdc283b7-0f68-5cf4-bb61-28d98c46c8f4"
+        },
+        {
+          "name": "Hạn mức phép",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-balances?year=2026&type_key=annual",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-balances"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "2026",
+                  "disabled": false
+                },
+                {
+                  "key": "type_key",
+                  "value": "annual",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "d6386827-2001-5aae-998a-1a0fd8b47bca"
+        }
+      ],
+      "_postman_id": "8ec17b4b-53f3-5a12-8123-3f2ebe1235e5"
+    },
+    {
+      "name": "6e. Thư & Email, offer (quyền mail, offers)",
+      "description": "",
+      "item": [
+        {
+          "name": "Mẫu thư + danh sách biến",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/email-templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "email-templates"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "636e3e70-b024-5547-b50e-0c2d42d3de02"
+        },
+        {
+          "name": "Trạng thái SMTP",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mail/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mail",
+                "status"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "534d1ca8-4946-5868-99dd-54034793ed13"
+        },
+        {
+          "name": "Tạo offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/offers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers"
+              ]
+            },
+            "description": "status: draft | sent | accepted | declined | expired.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidate_name\": \"Trần Thị B\",\n  \"candidate_email\": \"b.tran@gmail.com\",\n  \"position_title\": \"Data Analyst\",\n  \"salary_gross\": 18000000,\n  \"start_date\": \"2026-11-15\",\n  \"probation_months\": 2,\n  \"probation_salary_pct\": 85,\n  \"expires_on\": \"2026-11-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = pm.response.json().data.id;",
+                  "  if (v) pm.collectionVariables.set('offerId', v);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "_postman_id": "c5f8b925-c16c-525e-87ff-47619e7998cb"
+        },
+        {
+          "name": "Danh sách offer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "cf86e5dd-6802-5306-9d79-eec8fc68fc04"
+        },
+        {
+          "name": "Soạn thư từ mẫu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mail/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mail",
+                "draft"
+              ]
+            },
+            "description": "Điền biến {{...}} → subject, body.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_key\": \"offer_letter\",\n  \"offer_id\": \"{{offerId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "_postman_id": "36097482-a450-5a2c-a844-cf5c77f32757"
+        },
+        {
+          "name": "Nhật ký email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/email-log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "email-log"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "c9681326-7d25-5f21-a2bf-cbbd2858c0bb"
+        }
+      ],
+      "_postman_id": "8678dede-e1d3-5eb0-9647-841ba394b1e7"
+    },
+    {
+      "name": "6f. Sao lưu (quyền backups)",
+      "description": "",
+      "item": [
+        {
+          "name": "Danh sách bản sao lưu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/backups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "backups"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "a9abc28c-7b2c-51e5-9f93-316ac4482317"
+        },
+        {
+          "name": "Sao lưu ngay",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/backups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "backups"
+              ]
+            },
+            "description": "Ghi vào ô ngày hôm nay. 6 lần/phút."
+          },
+          "event": [],
+          "_postman_id": "0409ff83-1c28-552a-8d74-7f224d715c97"
+        },
+        {
+          "name": "Tải bản sao lưu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/backups/21/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "backups",
+                "21",
+                "download"
+              ]
+            },
+            "description": "slot = ngày trong tháng (1–31)."
+          },
+          "event": [],
+          "_postman_id": "254af315-aec9-5ddc-b567-6ccb4d802ada"
+        }
+      ],
+      "_postman_id": "10a1bf4d-db29-5823-b50d-12aa85305b76"
+    },
+    {
+      "name": "7. Excel (entity = jobs | candidates | employees | contracts | leave | onboarding | probation)",
       "description": "",
       "item": [
         {
@@ -1484,7 +2639,7 @@
             "description": ""
           },
           "event": [],
-          "_postman_id": "aa0fc8ec-b2fe-5ba1-bbd0-81cab005af27"
+          "_postman_id": "08d3aa30-e936-5130-9657-0c58d9f31537"
         },
         {
           "name": "Xuất dữ liệu",
@@ -1506,7 +2661,7 @@
             "description": "Trả JSON; giao diện web chuyển thành file .xlsx."
           },
           "event": [],
-          "_postman_id": "e5d56671-71b6-5540-8699-f4b003d3a65c"
+          "_postman_id": "ad44febe-2e71-5f44-b11f-26b3f78a0d3d"
         },
         {
           "name": "Xem trước khi nhập",
@@ -1542,7 +2697,7 @@
             }
           },
           "event": [],
-          "_postman_id": "617749bc-7de9-5518-9f73-7321a5948240"
+          "_postman_id": "63c9f22b-f37a-5dd0-ba57-67581d459a2b"
         },
         {
           "name": "Nhập (ghi dữ liệu)",
@@ -1578,10 +2733,10 @@
             }
           },
           "event": [],
-          "_postman_id": "54efe2aa-5ed8-502d-a0e6-6c0fac502d26"
+          "_postman_id": "64adec29-bbeb-54d4-a444-910278dd743d"
         }
       ],
-      "_postman_id": "4e540f29-fa77-513a-8810-dea702c7aeae"
+      "_postman_id": "b43cccf1-93ed-5a06-955c-13108be5fd94"
     },
     {
       "name": "8. Hệ thống",
@@ -1613,6 +2768,111 @@
       "name": "9. Dọn dẹp (xoá dữ liệu vừa tạo)",
       "description": "Chạy cuối cùng. Người dùng không xoá được (chỉ khoá) để giữ lịch sử thao tác.",
       "item": [
+        {
+          "name": "Xoá offer",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/{{offerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "{{offerId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "50bfb531-97db-5e4e-8543-1cbff00ebe4c"
+        },
+        {
+          "name": "Xoá đơn nghỉ",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-requests/{{leaveId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave-requests",
+                "{{leaveId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "0028920e-f0e0-5320-8fa2-fb09e174d128"
+        },
+        {
+          "name": "Xoá đánh giá thử việc",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/probation-reviews/{{reviewId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "probation-reviews",
+                "{{reviewId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "15124dd2-86f1-5ef5-ac34-1adb4da94c3a"
+        },
+        {
+          "name": "Xoá hợp đồng",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/contracts/{{contractId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contracts",
+                "{{contractId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "ae499f9e-1f3b-5e54-aaf1-41b66a5d3e49"
+        },
+        {
+          "name": "Xoá nhân sự",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [],
+          "_postman_id": "9fc8d304-2793-543e-992f-23ab4fccf9d9"
+        },
         {
           "name": "Xoá ứng viên",
           "request": {
