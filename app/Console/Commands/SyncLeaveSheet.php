@@ -85,10 +85,12 @@ class SyncLeaveSheet extends Command
                 // Lịch chạy 5 phút/lần: bảng tổng hợp phép năm chỉ thử đọc lại tối đa 1 lần/giờ (kể cả khi lần trước lỗi).
                 $year = (int) now(Parser::TZ)->year;
                 if (Cache::add('leave_annual_summary_try_'.$year, 1, 3600)) {
-                    try {
-                        (new AnnualSummary)->refresh($year);
-                    } catch (\Throwable $e) {
-                        Log::warning('Không đọc được bảng tổng hợp phép năm: '.$e->getMessage());
+                    foreach (array_keys(AnnualSummary::KINDS) as $kind) {
+                        try {
+                            (new AnnualSummary)->refresh($year, kind: $kind);
+                        } catch (\Throwable $e) {
+                            Log::warning("Không đọc được bảng tổng hợp {$kind}: ".$e->getMessage());
+                        }
                     }
                 }
             }
@@ -152,7 +154,8 @@ class SyncLeaveSheet extends Command
             ['— Khớp Form', $r['same']], ['Không khớp nhân sự', $r['unmatched_employee']], ['Không tìm thấy đơn', $r['unmatched_request']],
             ['Sổ cập nhật tới đơn gửi lúc', $r['ledger_last'] ?? '—'],
             ['Đơn gửi sau mốc đó, chưa có trong sổ → chờ duyệt', $r['back_to_pending']],
-            ['Đơn đã duyệt trong năm (trước mốc) không có trong sổ', $r['requests_not_in_ledger']],
+            ['Đơn chờ duyệt có trong sổ → đã duyệt', $r['approved_from_ledger']],
+            ['Đơn đã duyệt (trước mốc) không có trong sổ → HR không tính', $r['requests_not_in_ledger']],
         ]);
         foreach ($r['samples'] as $m) {
             $this->line('  · '.$m);

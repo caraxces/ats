@@ -18,6 +18,7 @@ final class LeaveSummarySheet extends Sheet
     public function __construct(
         private readonly ?int $year = null,
         private readonly ?User $user = null,
+        private readonly string $kind = 'annual',
     ) {}
 
     public static function entity(): string
@@ -32,7 +33,7 @@ final class LeaveSummarySheet extends Sheet
 
     public function stem(): string
     {
-        return 'tong-hop-phep-nam-'.$this->resolvedYear();
+        return ($this->kind === 'unpaid' ? 'tong-hop-khong-luong-' : 'tong-hop-phep-nam-').$this->resolvedYear();
     }
 
     public function module(): string
@@ -86,6 +87,6 @@ final class LeaveSummarySheet extends Sheet
     {
         $u = $this->user ?? auth()->user();
 
-        return $this->summary ??= (new AnnualSummary)->get($this->resolvedYear(), fetch: (bool) $u?->isHr());
+        return $this->summary ??= (new AnnualSummary)->get($this->resolvedYear(), fetch: (bool) $u?->isHr(), kind: $this->kind);
     }
 }

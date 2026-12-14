@@ -42,7 +42,7 @@ final class LedgerImport
 
         // Đơn từ Form của các nhân sự, theo (nhân sự, ngày bắt đầu).
         $pool = LeaveRequest::query()->where('source', 'form')
-            ->get(['id', 'employee_id', 'start_date', 'type_key', 'days', 'paid_days', 'unpaid_days', 'paid_kind', 'reason', 'hr_paid_days', 'submitted_at'])
+            ->get(['id', 'employee_id', 'start_date', 'status', 'type_key', 'days', 'paid_days', 'unpaid_days', 'paid_kind', 'reason', 'hr_paid_days', 'submitted_at'])
             ->groupBy(fn (LeaveRequest $l) => $l->employee_id.'|'.$l->start_date->format('Y-m-d'));
         // Mã đúng như đã gõ trên Form → đơn (sổ HR chép lại mã gõ nhầm, còn đơn đã được gán đúng người theo họ tên).
         $byFormCode = [];
@@ -54,7 +54,7 @@ final class LedgerImport
         $byId = $pool->flatten()->keyBy('id');
         $used = [];
         $s = ['tab' => $tab, 'rows' => 0, 'matched' => 0, 'changed' => 0, 'same' => 0, 'unmatched_employee' => 0,
-            'unmatched_request' => 0, 'samples' => [], 'dry_run' => $dryRun];
+            'unmatched_request' => 0, 'approved_from_ledger' => 0, 'samples' => [], 'dry_run' => $dryRun];
         $updates = [];
 
         foreach (array_slice($rows, 1) as $i => $r) {
@@ -106,6 +106,11 @@ final class LedgerImport
                     .($detail && ! self::same($best->reason, $detail) ? ' ('.Str::limit($detail, 120).')' : '')
                 : 'Khớp '.$tab;
             $updates[$best->id] = ['hr_paid_days' => $paid, 'hr_unpaid_days' => $unpaid, 'hr_adjust_note' => Str::limit($note, 500, '…')];
+            // Có trong sổ = HR đã chốt (duyệt ngoài hệ thống), kể cả đơn app còn để "chờ duyệt".
+            if ($best->status === 'pending') {
+                $updates[$best->id] += ['status' => 'approved', 'approver_name' => 'Đã chốt trong sổ '.$tab, 'decided_at' => now()];
+                $s['approved_from_ledger']++;
+            }
         }
 
         if (! $dryRun && $updates) {
@@ -139,9 +144,16 @@ final class LedgerImport
             });
         }
 
-        // Đơn đã duyệt có ngày nghỉ trong năm nhưng không có trong sổ (gửi trước mốc của sổ: HR bỏ qua / đã huỷ ngoài hệ thống).
-        $s['requests_not_in_ledger'] = LeaveRequest::query()->where('source', 'form')->where('status', 'approved')
-            ->whereYear('start_date', $year)->whereNotIn('id', array_keys($used))->whereNotIn('id', $toPending)->count();
+        // Đơn đã duyệt có ngày nghỉ trong năm, gửi trước mốc của sổ mà không có trong sổ: HR không tính (bỏ qua / huỷ / tính
+        // vào năm khác) → số ngày HR chốt = 0, để số đã nghỉ khớp tab "Annual Leave". Đơn ngoài sổ gửi sau mốc đã về chờ duyệt.
+        $notIn = $last ? LeaveRequest::query()->where('source', 'form')->where('status', 'approved')
+            ->whereYear('start_date', $year)->where('submitted_at', '<=', $last)
+            ->whereNotIn('id', array_keys($used))->whereNotIn('id', $toPending)->pluck('id')->all() : [];
+        $s['requests_not_in_ledger'] = count($notIn);
+        if (! $dryRun && $notIn) {
+            LeaveRequest::whereIn('id', $notIn)->update(['hr_paid_days' => 0, 'hr_unpaid_days' => 0, 'hr_adjusted_at' => now(),
+                'hr_adjust_note' => 'Không có trong sổ '.$tab.' — HR không tính vào ngày nghỉ']);
+        }
 
         return $s;
     }

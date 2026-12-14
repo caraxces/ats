@@ -89,6 +89,28 @@ class LedgerImportTest extends TestCase
         $this->assertSame('pending', $late->fresh()->status);
     }
 
+    public function test_ledger_approves_pending_and_zeroes_requests_hr_left_out(): void
+    {
+        $this->addRow(['ts' => '2026-10-01 08:00:00', 'sd' => '2026-01-05', 'ed' => '2026-01-05', 'detail' => 'HR bỏ khỏi sổ']);
+        $this->addRow(['ts' => '2026-10-02 08:00:00', 'sd' => '2026-10-08', 'ed' => '2026-10-08', 'detail' => 'Có trong sổ']);
+        $this->addRow(['ts' => '2026-10-25 08:00:00', 'sd' => '2026-10-27', 'ed' => '2026-10-27', 'detail' => 'Chờ duyệt trong app']);
+        Sync::fromSettings()->run();
+        $pending = LeaveRequest::where('start_date', '2026-10-27')->sole();
+        $this->assertSame('pending', $pending->status); // gửi sau mốc chuyển đổi
+
+        $r = (new LedgerImport($this->ledger([
+            ['VNM-HD-901', '10/8/2026', 10, 1, 'Nghỉ phép năm (Pa)', 0, '', 'Có trong sổ', 'AN GIẢ'],
+            ['VNM-HD-901', '10/27/2026', 10, 1, 'Nghỉ phép năm (Pa)', 0, '', 'Chờ duyệt trong app', 'AN GIẢ'],
+        ])))->run(2026);
+
+        $this->assertSame([1, 1], [$r['approved_from_ledger'], $r['requests_not_in_ledger']]);
+        $this->assertSame(['approved', 'Đã chốt trong sổ Data AL2026'], [$pending->fresh()->status, $pending->fresh()->approver_name]);
+        $out = LeaveRequest::where('start_date', '2026-01-05')->sole();
+        $this->assertSame(['approved', 0.0], [$out->status, $out->hr_paid_days]);
+        $this->assertStringContainsString('Không có trong sổ', $out->hr_adjust_note);
+        $this->assertSame(2.0, LeaveRules::balance($this->an->id, 2026)['used']); // 0 + 1 + 1, khớp sổ
+    }
+
     public function test_dry_run_writes_nothing(): void
     {
         $this->addRow(['ts' => '2026-10-01 08:00:00']);

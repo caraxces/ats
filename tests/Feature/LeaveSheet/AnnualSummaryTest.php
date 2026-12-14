@@ -220,6 +220,23 @@ class AnnualSummaryTest extends TestCase
         $this->assertNull(AnnualSummary::cached(2025));
     }
 
+    public function test_unpaid_kind_uses_its_own_tab_and_cache(): void
+    {
+        $hr = User::factory()->role('hr')->create();
+        $unpaid = [['', 'UNPAID LEAVE LOG 2026'], ['Employee Code', 'Employee Name', 'Dept', 'YTD.UL2026', '', '2601'],
+            ["VNM-HD-901\r\n", 'AN GIẢ', 'HEL', '1.5', '', '1.5']];
+        $this->csvSource($unpaid);
+        $src = new CsvSheetSource(end($this->tmpFiles), 'Unpaid Leave 2026');
+        (new AnnualSummary)->refresh(2026, $src, $hr->id, 'unpaid');
+
+        $this->assertNull(AnnualSummary::cached(2026)); // bảng phép năm không bị ghi đè
+        $r = $this->actingAs($hr)->getJson('/api/leave-summary?year=2026&kind=unpaid')->assertOk()
+            ->assertJsonPath('kind', 'unpaid')->assertJsonPath('tab', 'Unpaid Leave 2026')
+            ->assertJsonPath('columns', ['Employee Code', 'Employee Name', 'Dept', 'YTD.UL2026', '2601']);
+        $this->assertSame($this->an->id, $r->json('rows.0.employee_id')); // mã có xuống dòng vẫn khớp
+        $this->actingAs($hr)->getJson('/api/leave-summary?year=2026&kind=sai')->assertUnprocessable();
+    }
+
     public function test_index_scopes_rows_by_viewer(): void
     {
         $this->cache();

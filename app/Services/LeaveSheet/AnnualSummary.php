@@ -31,14 +31,18 @@ final class AnnualSummary
         'ghi chú',
     ];
 
-    public static function cacheKey(int $year): string
+    /** Loại bảng tổng hợp → tab trên Sheet: phép năm (theo cấu hình balance_tab) | nghỉ không lương. */
+    public const KINDS = ['annual' => 'Phép năm', 'unpaid' => 'Không lương'];
+
+    public static function cacheKey(int $year, string $kind = 'annual'): string
     {
-        return "leave_annual_summary_{$year}";
+        return "leave_{$kind}_summary_{$year}";
     }
 
-    public static function tabName(int $year, ?array $cfg = null): string
+    public static function tabName(int $year, ?array $cfg = null, string $kind = 'annual'): string
     {
-        return BalanceImport::tabName($year, ($cfg ?? Settings::get())['balance_tab'] ?? null);
+        return $kind === 'unpaid' ? "Unpaid Leave {$year}"
+            : BalanceImport::tabName($year, ($cfg ?? Settings::get())['balance_tab'] ?? null);
     }
 
     /**
@@ -118,36 +122,36 @@ final class AnnualSummary
         ];
     }
 
-    public static function cached(int $year): ?array
+    public static function cached(int $year, string $kind = 'annual'): ?array
     {
-        $v = AppSetting::read(self::cacheKey($year));
+        $v = AppSetting::read(self::cacheKey($year, $kind));
 
         return is_array($v) && is_array($v['columns'] ?? null) && is_array($v['rows'] ?? null) ? $v : null;
     }
 
-    public function refresh(int $year, ?SheetSource $src = null, ?string $userId = null): array
+    public function refresh(int $year, ?SheetSource $src = null, ?string $userId = null, string $kind = 'annual'): array
     {
         $cfg = Settings::get();
         $src ??= GoogleSheetSource::fromSettings($cfg);
         try {
-            $data = $this->read($year, $src, self::tabName($year, $cfg));
+            $data = $this->read($year, $src, self::tabName($year, $cfg, $kind));
         } catch (ConnectionException $e) {
             throw new \RuntimeException('Không kết nối được Google Sheets: '.$e->getMessage(), 0, $e);
         }
-        AppSetting::write(self::cacheKey($year), $data, $userId);
+        AppSetting::write(self::cacheKey($year, $kind), $data, $userId);
 
         return $data;
     }
 
     /** Bản đã lưu; chưa có thì đọc Sheet ngay khi $fetch (chỉ HR — người khác không kích hoạt gọi Google). */
-    public function get(int $year, bool $fetch = true): array
+    public function get(int $year, bool $fetch = true, string $kind = 'annual'): array
     {
-        if (($cached = self::cached($year)) !== null) {
+        if (($cached = self::cached($year, $kind)) !== null) {
             return $cached;
         }
         $empty = [
             'year' => $year,
-            'tab' => self::tabName($year),
+            'tab' => self::tabName($year, null, $kind),
             'columns' => [],
             'numeric' => [],
             'rows' => [],
@@ -158,7 +162,7 @@ final class AnnualSummary
         }
 
         try {
-            return $this->refresh($year);
+            return $this->refresh($year, kind: $kind);
         } catch (GoogleException|\RuntimeException $e) {
             return $empty + [
                 'error' => $e->getMessage(),

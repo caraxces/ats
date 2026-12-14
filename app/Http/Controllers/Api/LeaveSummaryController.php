@@ -24,21 +24,21 @@ class LeaveSummaryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $year = $this->year($request);
+        [$year, $kind] = $this->year($request);
         $u = $request->user();
-        $data = (new AnnualSummary)->get($year, fetch: $u->isHr());
+        $data = (new AnnualSummary)->get($year, fetch: $u->isHr(), kind: $kind);
 
-        return response()->json($this->payload($year, $data, $u));
+        return response()->json($this->payload($year, $data, $u, $kind));
     }
 
     public function refresh(Request $request): JsonResponse
     {
         $u = $request->user();
         EmployeeAccess::requireHr($u, 'Chỉ HR được tải lại tổng hợp phép năm từ Google Sheet.');
-        $year = $this->year($request);
+        [$year, $kind] = $this->year($request);
 
         try {
-            $data = (new AnnualSummary)->refresh($year, userId: $u->id);
+            $data = (new AnnualSummary)->refresh($year, userId: $u->id, kind: $kind);
         } catch (GoogleException|\RuntimeException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -49,20 +49,20 @@ class LeaveSummaryController extends Controller
         $rowCount = count($data['rows'] ?? []);
         Audit::log('leave_summary.refresh', 'leave_summary', [
             'year' => $year,
-            'tab' => $data['tab'] ?? AnnualSummary::tabName($year),
+            'tab' => $data['tab'] ?? AnnualSummary::tabName($year, null, $kind),
             'rows' => $rowCount,
         ], $u->id);
 
-        return response()->json($this->payload($year, $data, $u) + [
-            'message' => "Đã tải lại bảng phép năm {$year} ({$rowCount} dòng).",
+        return response()->json($this->payload($year, $data, $u, $kind) + [
+            'message' => "Đã tải lại bảng {$data['tab']} ({$rowCount} dòng).",
         ]);
     }
 
     public function export(Request $request): JsonResponse
     {
-        $year = $this->year($request);
+        [$year, $kind] = $this->year($request);
         $u = $request->user();
-        $sheet = new LeaveSummarySheet($year, $u);
+        $sheet = new LeaveSummarySheet($year, $u, $kind);
         $importer = new Importer($sheet);
         $rows = $sheet->exportRows()->map(fn ($r) => $importer->exportRow($r))->values();
         Audit::log('leave_summary.export', 'leave_summary', ['year' => $year, 'rows' => $rows->count()], $u->id);
@@ -75,21 +75,24 @@ class LeaveSummaryController extends Controller
         ]);
     }
 
-    private function year(Request $request): int
+    /** @return array{0: int, 1: string} năm + loại bảng (annual | unpaid) */
+    private function year(Request $request): array
     {
         $v = $request->validate([
             'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
-        ], [], ['year' => 'năm']);
+            'kind' => ['nullable', 'in:'.implode(',', array_keys(AnnualSummary::KINDS))],
+        ], [], ['year' => 'năm', 'kind' => 'loại bảng']);
 
-        return (int) ($v['year'] ?? now(Parser::TZ)->year);
+        return [(int) ($v['year'] ?? now(Parser::TZ)->year), $v['kind'] ?? 'annual'];
     }
 
     /** @param array<string, mixed> $data */
-    private function payload(int $year, array $data, User $u): array
+    private function payload(int $year, array $data, User $u, string $kind = 'annual'): array
     {
         return [
             'year' => $year,
-            'tab' => $data['tab'] ?? AnnualSummary::tabName($year),
+            'kind' => $kind,
+            'tab' => $data['tab'] ?? AnnualSummary::tabName($year, null, $kind),
             'columns' => $data['columns'] ?? [],
             'numeric' => $data['numeric'] ?? [],
             'rows' => AnnualSummary::scopeRows($data['rows'] ?? [], $u),

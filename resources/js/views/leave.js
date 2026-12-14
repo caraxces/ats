@@ -630,19 +630,19 @@ function balanceImport(c) {
 
 /* ---------- Tổng hợp phép năm: nguyên bảng tab "Annual Leave <năm>" của Google Sheet ---------- */
 
-const ls = { year: null, q: '', dept: '' };
+const ls = { year: null, kind: 'annual', q: '', dept: '' };
 const lsCol = (cols, re) => cols.findIndex((c) => re.test(String(c).trim().toLowerCase()));
 
 async function renderAnnualPanel(host, nowYear) {
   ls.year ??= nowYear;
-  const year = ls.year;
+  const { year, kind } = ls;
   host.innerHTML = '<p class="empty">Đang tải...</p>';
   let r;
-  try { r = await get('/api/leave-summary' + qs({ year })); } catch (err) {
-    if (host.isConnected && year === ls.year) host.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+  try { r = await get('/api/leave-summary' + qs({ year, kind })); } catch (err) {
+    if (host.isConnected && year === ls.year && kind === ls.kind) host.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
     return;
   }
-  if (!host.isConnected || year !== ls.year) return; // đã chuyển tab / đổi năm khi đang tải
+  if (!host.isConnected || year !== ls.year || kind !== ls.kind) return; // đã chuyển tab / đổi năm, loại khi đang tải
   drawAnnual(host, r, nowYear);
 }
 
@@ -655,6 +655,7 @@ function drawAnnual(host, r, nowYear) {
   const at = r.fetched_at ? dmyhm(new Date(r.fetched_at).toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).replace(' ', 'T')) : '';
 
   host.innerHTML = `<div class="ls-bar">
+      <label class="lv-f"><span>Bảng</span><select id="lsKind">${[['annual', 'Phép năm'], ['unpaid', 'Không lương']].map(([k, t]) => `<option value="${k}"${k === ls.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="lv-f"><span>Năm</span><select id="lsYear">${[nowYear, nowYear - 1].map((y) => `<option value="${y}"${y === ls.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       <label class="lv-f ls-q"><span>Tìm</span><input type="search" id="lsQ" placeholder="Mã hoặc tên nhân sự" value="${esc(ls.q)}"></label>
       ${deptCol >= 0 ? `<label class="lv-f"><span>Dept</span><select id="lsDept"><option value="">Tất cả</option>
@@ -688,12 +689,13 @@ function drawAnnual(host, r, nowYear) {
   drawTable();
 
   $('lsYear').onchange = (e) => { ls.year = Number(e.target.value); renderAnnualPanel(host, nowYear); };
+  $('lsKind').onchange = (e) => { ls.kind = e.target.value; renderAnnualPanel(host, nowYear); };
   $('lsQ').oninput = (e) => { ls.q = e.target.value; drawTable(); };
   if ($('lsDept')) $('lsDept').onchange = (e) => { ls.dept = e.target.value; drawTable(); };
   if ($('lsRefresh')) {
     $('lsRefresh').onclick = () => submitting($('lsRefresh'), async () => {
       try {
-        const res = await post('/api/leave-summary/refresh', { year: ls.year });
+        const res = await post('/api/leave-summary/refresh', { year: ls.year, kind: ls.kind });
         toast(res.message);
         if (host.isConnected) drawAnnual(host, res, nowYear);
       } catch (err) {
@@ -705,7 +707,7 @@ function drawAnnual(host, r, nowYear) {
   if ($('lsExport')) {
     $('lsExport').onclick = () => submitting($('lsExport'), async () => {
       try {
-        const [XLSX, data] = await Promise.all([import('../vendor/xlsx-0.20.3.mjs'), get('/api/leave-summary/export' + qs({ year: ls.year }))]);
+        const [XLSX, data] = await Promise.all([import('../vendor/xlsx-0.20.3.mjs'), get('/api/leave-summary/export' + qs({ year: ls.year, kind: ls.kind }))]);
         const ws = XLSX.utils.aoa_to_sheet([data.headers, ...data.rows]);
         ws['!cols'] = data.headers.map((h) => ({ wch: Math.min(38, Math.max(10, String(h).length + 4)) }));
         const wb = XLSX.utils.book_new();
