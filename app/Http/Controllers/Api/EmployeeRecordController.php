@@ -7,6 +7,7 @@ use App\Http\Requests\EmployeePrivateRequest;
 use App\Models\Employee;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeePrivate;
+use App\Services\DocReader;
 use App\Services\EmployeeAccess;
 use App\Services\HrDocFiles;
 use App\Support\Audit;
@@ -86,6 +87,18 @@ class EmployeeRecordController extends Controller
             ['document_id' => $doc->id, 'doc_type' => $doc->doc_type, 'year' => $doc->year, 'file' => $doc->file_name]);
 
         return response()->json(['data' => $doc, 'documents' => $this->documents($employee)], 201);
+    }
+
+    /** AI đọc một file: đoán loại giấy tờ và gợi ý thông tin hồ sơ. Không lưu gì, HR duyệt rồi mới tải lên. */
+    public function readDocument(Request $request, Employee $employee, DocReader $reader): JsonResponse
+    {
+        EmployeeAccess::requireHr($request->user(), self::HR_ONLY);
+        $request->validate(['file' => ['required', 'file', 'max:'.HrDocFiles::MAX_KB]],
+            ['file.max' => 'File quá 15MB.', 'file.uploaded' => 'Tải file lên không thành công (file quá 15MB?).'], ['file' => 'file']);
+        $s = $reader->read($request->file('file'));
+        Audit::log('employees.document_ai_read', $employee, ['doc_type' => $s['doc_type'], 'fields' => array_keys($s['fields'])]);
+
+        return response()->json(['data' => $s]);
     }
 
     /** Chỉ phát file qua API có kiểm quyền, luôn dạng tải về (attachment); xem trong trang bằng blob. */

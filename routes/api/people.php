@@ -31,6 +31,7 @@ Route::delete('employees/{employee}/photo', [EmployeePhotoController::class, 'de
 Route::get('employees/{employee}/private', [EmployeeRecordController::class, 'show'])->middleware('perm:employees,view');
 Route::put('employees/{employee}/private', [EmployeeRecordController::class, 'updatePrivate'])->middleware('perm:employees,edit');
 Route::post('employees/{employee}/documents', [EmployeeRecordController::class, 'storeDocument'])->middleware('perm:employees,create');
+Route::post('employees/{employee}/documents/read', [EmployeeRecordController::class, 'readDocument'])->middleware(['perm:employees,create', 'throttle:30,1']);
 Route::get('employee-documents/{document}/file', [EmployeeRecordController::class, 'file'])->middleware('perm:employees,view');
 Route::delete('employee-documents/{document}', [EmployeeRecordController::class, 'destroyDocument'])->middleware('perm:employees,delete');
 

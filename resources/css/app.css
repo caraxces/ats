@@ -581,7 +581,7 @@ table.grid.pp-con-tbl th,table.grid.pp-con-tbl td{padding:8px 10px;font-size:12.
 .pp-doc-upform .field{margin:0;flex:1;min-width:0}
 .pp-doc-upform .field:first-child{flex:0 0 84px}
 @media (max-width:640px){.pp-doc-upform{flex-wrap:wrap}}
-.pp-tbl tr[data-cid]{cursor:pointer}
+table.grid.pp-tbl tbody tr[data-cid]:hover{cursor:pointer;background:var(--fill)}
 .pp-archived td{color:var(--muted)}
 .nowrap{white-space:nowrap}
 
@@ -601,3 +601,17 @@ table.grid.ls-table tbody tr:hover td{background:#fcfcfc}
 .ls-table th:nth-child(2),.ls-table td:nth-child(2){position:sticky;left:120px;z-index:1;background:#fff;border-right:1px solid var(--line)}
 table.grid.ls-table thead th:nth-child(-n+2){z-index:3;background:var(--fill)}
 @media (max-width:640px){.ls-q input{min-width:0;width:100%}.ls-side{width:100%}}
+.pp-smart-head{margin-top:0}
+.pp-smart{border:1px solid var(--line);border-radius:var(--radius);padding:10px;margin-bottom:10px;background:#fff}
+.pp-smart-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.pp-smart-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pp-smart-row{display:flex;gap:8px;align-items:flex-end}
+.pp-smart-row .field{flex:1;min-width:0;margin-bottom:8px}
+.pp-smart-row .pp-smart-year{flex:0 0 84px}
+.pp-smart-fields{table-layout:fixed;width:100%}
+table.grid.pp-tbl.pp-smart-fields td{padding:6px 4px;white-space:normal}
+.pp-smart-fields td:first-child{width:24px}
+.pp-smart-fields td:nth-child(2){width:38%;color:var(--muted)}
+.pp-smart-fields td:last-child{overflow-wrap:anywhere}
+.pp-smart .actions{margin-top:8px}
+.pp-filled{background:#f3f8ee !important}

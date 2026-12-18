@@ -838,6 +838,12 @@ async function openEmployeeDocs(e) {
   }
   const canSave = canEmp('edit');
   openDrawer('Hồ sơ & giấy tờ — ' + e.full_name, `
+    ${canEmp('create') ? `<div class="pp-sec-head pp-smart-head">
+      <button type="button" class="btn primary" id="docSmart">Tải giấy tờ lên, AI tự nhận diện</button>
+      <button type="button" class="btn sm pp-help" id="smartHelpBtn" aria-expanded="false" aria-controls="smartHelpBox" title="Hướng dẫn">?</button>
+    </div>
+    <div id="smartHelpBox" class="pp-help-box hide">Chọn một hoặc nhiều file (PDF, ảnh, .docx). AI đoán loại giấy tờ và đọc thông tin như số CCCD, ngày sinh, địa chỉ. Xem lại từng thẻ rồi bấm Lưu: file vào đúng mục, các ô được chọn ghi vào hồ sơ. Ô đang có giá trị khác thì không tự chọn.</div>
+    <div id="smartBox"></div>` : ''}
     <form id="fPriv" novalidate><div class="row2">${fieldsHTML(PRIVATE_SPEC, r.data || {}, 'pv')}</div>
     ${canSave ? '<div class="actions"><button class="btn primary" id="pvSave">Lưu hồ sơ</button></div>' : ''}</form>
     <div id="eDeps"></div>
@@ -854,6 +860,22 @@ async function openEmployeeDocs(e) {
     .then((d) => drawDependents(e.id, d.dependents))
     .catch((err) => { if ($('eDeps')) $('eDeps').innerHTML = `<div class="empty">${esc(err.message)}</div>`; });
 
+  if ($('smartHelpBtn')) {
+    $('smartHelpBtn').onclick = () => {
+      const hidden = $('smartHelpBox').classList.toggle('hide');
+      $('smartHelpBtn').setAttribute('aria-expanded', String(!hidden));
+    };
+  }
+  if ($('docSmart')) {
+    $('docSmart').onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.multiple = true;
+      inp.accept = '.pdf,.jpg,.jpeg,.png,.webp,.docx';
+      inp.onchange = () => [...inp.files].forEach((f) => smartRead(e, f, canSave));
+      inp.click();
+    };
+  }
   if ($('docHelpBtn') && $('docHelpBox')) {
     $('docHelpBtn').onclick = () => {
       const hidden = $('docHelpBox').classList.toggle('hide');
@@ -872,6 +894,82 @@ async function openEmployeeDocs(e) {
     });
   };
 
+}
+
+const SMART_LABEL = Object.fromEntries(PRIVATE_SPEC.map((f) => [f.k, f.label]));
+let smartSeq = 0;
+const sameName = (a, b) => String(a || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
+  === String(b || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Một file: AI đọc, hiện thẻ cho HR duyệt; Lưu = tải file vào đúng loại + ghi các ô đã chọn vào hồ sơ. */
+async function smartRead(e, f, canSave) {
+  const host = $('smartBox');
+  if (!host) return;
+  const n = ++smartSeq;
+  const card = document.createElement('div');
+  card.className = 'pp-smart';
+  card.innerHTML = `<div class="pp-smart-h"><b>${esc(f.name)}</b><span class="meta">Đang đọc...</span></div>`;
+  host.appendChild(card);
+  if (f.size > MAX_DOC_BYTES) { card.querySelector('.meta').textContent = 'File quá 15MB'; return; }
+
+  let s;
+  try {
+    const fd = new FormData();
+    fd.append('file', f);
+    s = (await post(`/api/employees/${e.id}/documents/read`, fd)).data;
+  } catch (err) {
+    card.innerHTML = `<div class="pp-smart-h"><b>${esc(f.name)}</b><span class="spacer"></span><button type="button" class="btn sm" data-x>Bỏ</button></div>
+      <div class="msg err">${esc(err.first?.('file') || err.message)}</div>`;
+    card.querySelector('[data-x]').onclick = () => card.remove();
+    return;
+  }
+  if (!card.isConnected) return;
+
+  const cur = (k) => $(`pv_${k}`)?.value?.trim() || '';
+  const show = (k, v) => (k === 'dob' || k === 'id_issued_on' ? fmtDate(v) : v);
+  const rows = Object.entries(s.fields || {}).filter(([k, v]) => $(`pv_${k}`) && cur(k) !== v);
+  const nameOff = s.person_name && !sameName(s.person_name, e.full_name);
+  card.innerHTML = `<div class="pp-smart-h"><b>${esc(f.name)}</b>
+      ${nameOff ? `<span class="sch-dot warn" title="Tên trên giấy tờ khác tên hồ sơ">!</span><span class="meta">${esc(s.person_name)}</span>` : ''}</div>
+    <div class="pp-smart-row">
+      <div class="field"><label for="sm${n}_type">Loại giấy tờ</label><select id="sm${n}_type">${DOC_TYPES.map(([k, v]) => `<option value="${k}"${k === s.doc_type ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+      <div class="field pp-smart-year"><label for="sm${n}_year">Năm</label><input type="number" id="sm${n}_year" min="1900" max="2100" value="${esc(s.year ?? '')}"></div>
+      <div class="field"><label for="sm${n}_exp">Hạn hiệu lực</label><input type="date" id="sm${n}_exp" value="${esc(s.expires_on || '')}"></div>
+    </div>
+    ${rows.length && canSave ? `<table class="grid pp-tbl pp-smart-fields"><tbody>${rows.map(([k, v]) => `<tr>
+      <td><input type="checkbox" id="sm${n}_f_${k}" data-k="${esc(k)}"${cur(k) ? '' : ' checked'}></td>
+      <td><label for="sm${n}_f_${k}">${esc(SMART_LABEL[k] || k)}</label></td>
+      <td><b>${esc(show(k, v))}</b>${cur(k) ? `<div class="meta"><span>Đang là</span> ${esc(show(k, cur(k)))}</div>` : ''}</td>
+    </tr>`).join('')}</tbody></table>` : ''}
+    <div class="actions"><button type="button" class="btn sm" data-x>Bỏ</button><button type="button" class="btn sm primary" data-ok>Lưu</button></div>`;
+  card.querySelector('[data-x]').onclick = () => card.remove();
+  const ok = card.querySelector('[data-ok]');
+  ok.onclick = () => {
+    const type = $(`sm${n}_type`).value;
+    const year = $(`sm${n}_year`).value.trim();
+    if (type === 'kham_suc_khoe' && !year) { toast('Cần nhập năm cho khám sức khỏe định kỳ'); $(`sm${n}_year`).focus(); return; }
+    submitting(ok, async () => {
+      try {
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('doc_type', type);
+        if (year) fd.append('year', year);
+        if ($(`sm${n}_exp`).value) fd.append('expires_on', $(`sm${n}_exp`).value);
+        const res = await post(`/api/employees/${e.id}/documents`, fd);
+        drawDocs(e, res.documents);
+        const picked = [...card.querySelectorAll('input[data-k]:checked')].map((c) => c.dataset.k);
+        const form = $('fPriv');
+        if (picked.length && form) {
+          picked.forEach((k) => { const el = $(`pv_${k}`); el.value = s.fields[k]; el.classList.add('pp-filled'); });
+          await put(`/api/employees/${e.id}/private`, readFields(PRIVATE_SPEC, 'pv', form));
+        }
+        card.remove();
+        toast(picked.length ? `Đã lưu ${f.name} và ${picked.length} ô hồ sơ` : `Đã lưu ${f.name}`, 4000);
+      } catch (err) {
+        toast('Lưu lỗi: ' + (err.first?.('year') || err.first?.('file') || err.message), 6000);
+      }
+    });
+  };
 }
 
 /** Ô tải lên ngay trong thẻ của loại giấy tờ: năm (bắt buộc với khám định kỳ), hạn hiệu lực, rồi chọn file. */
