@@ -40,7 +40,7 @@ class EmployeeController extends Controller
 
         return response()->json([
             'data' => $employee,
-            'contracts' => Contract::visibleTo($u)->where('employee_id', $employee->id)->orderByEnd()->get(),
+            'contracts' => Contract::withTrashed()->visibleTo($u)->where('employee_id', $employee->id)->orderByEnd()->get(),
             'onboarding' => $progress ? ['total' => $items->count(), 'done' => $items->where('done', true)->count()] : null,
             'reviews' => $progress ? $reviews : null,
         ]);
@@ -80,6 +80,10 @@ class EmployeeController extends Controller
     public function destroy(Request $request, Employee $employee, HrDocFiles $files, EmployeePhotos $photos): JsonResponse
     {
         EmployeeAccess::requireHr($request->user());
+        // Xoá nhân sự sẽ xoá lây hợp đồng (kể cả bản đã lưu trữ): người đã có hợp đồng thì chỉ chuyển "Đã nghỉ".
+        if (Contract::withTrashed()->where('employee_id', $employee->id)->exists()) {
+            return response()->json(['message' => 'Nhân sự này đã có hợp đồng nên không xoá được. Hãy chuyển trạng thái sang Đã nghỉ để giữ lại hồ sơ.'], 422);
+        }
         $meta = ['full_name' => $employee->full_name, 'employee_code' => $employee->employee_code, 'email' => $employee->email];
         $id = $employee->id;
         DB::transaction(function () use ($employee) {

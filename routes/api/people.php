@@ -46,6 +46,7 @@ Route::get('contracts/{contract}', [ContractController::class, 'show']);
 Route::post('contracts', [ContractController::class, 'store'])->middleware('perm:contracts,create');
 Route::patch('contracts/{contract}', [ContractController::class, 'update'])->middleware('perm:contracts,edit');
 Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->middleware('perm:contracts,delete');
+Route::post('contracts/{contract}/restore', [ContractController::class, 'restore'])->middleware('perm:contracts,delete');
 
 // ---- File hợp đồng ----
 Route::get('contracts/{contract}/file', [ContractController::class, 'file']);

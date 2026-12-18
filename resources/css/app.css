@@ -575,6 +575,15 @@ table.grid.pp-con-tbl th,table.grid.pp-con-tbl td{padding:8px 10px;font-size:12.
 .pp-doc--empty{color:var(--muted);font-size:12px;padding:7px 10px}
 .pp-doc-miss{border-color:#eadfc8}
 .pp-doc-miss .pp-doc-grp-h{color:var(--warn);background:#fbf4e8}
+.pp-doc-grp-h .meta{margin-left:auto}
+.pp-doc-grp-h .btn.sm{padding:2px 10px}
+.pp-doc-upform{display:flex;align-items:flex-end;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line-soft);background:#fff}
+.pp-doc-upform .field{margin:0;flex:1;min-width:0}
+.pp-doc-upform .field:first-child{flex:0 0 84px}
+@media (max-width:640px){.pp-doc-upform{flex-wrap:wrap}}
+.pp-tbl tr[data-cid]{cursor:pointer}
+.pp-archived td{color:var(--muted)}
+.nowrap{white-space:nowrap}
 
 /* Nghỉ phép: tổng hợp phép năm (bảng tab "Annual Leave <năm>" của Sheet) */
 .ls-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px}

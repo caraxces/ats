@@ -34,8 +34,11 @@ export function trText(s) {
   for (const k of KEYS) {
     if (out.includes(k)) { out = out.split(k).join(EN[k]); hit = true; }
   }
-  return hit ? out : s;
+  // Còn sót từ tiếng Việt viết thường thì giữ nguyên câu (tránh "No có lịch hẹn", dịch nhầm chức danh); tên riêng viết hoa thì được.
+  return hit && !leftoverVi(out) ? out : s;
 }
+
+const leftoverVi = (s) => s.split(/[^\p{L}]+/u).some((w) => w && /\p{Ll}/u.test(w[0]) && VI_CHARS.test(w));
 
 function applyLang(root) {
   if (lang !== 'en' || !root) return;
@@ -46,7 +49,9 @@ function applyLang(root) {
     }
     return;
   }
-  if (root.nodeType !== 1 || SKIP[root.nodeName]) return;
+  if (root.nodeType !== 1) return;
+  // Ô nhập thêm thẳng vào trang: không đụng chữ người dùng gõ, nhưng vẫn dịch placeholder/title.
+  if (SKIP[root.nodeName]) { translateAttrs([root]); return; }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (SKIP[n.parentNode?.nodeName] || !/\S/.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
@@ -57,7 +62,11 @@ function applyLang(root) {
     if (v !== n.nodeValue) n.nodeValue = v;
   }
   const els = root.matches?.('[placeholder],[title],[aria-label]') ? [root] : [];
-  for (const el of [...els, ...root.querySelectorAll('[placeholder],[title],[aria-label]')]) {
+  translateAttrs([...els, ...root.querySelectorAll('[placeholder],[title],[aria-label]')]);
+}
+
+function translateAttrs(els) {
+  for (const el of els) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {
       const cur = el.getAttribute(attr);
       if (cur) { const v = trText(cur); if (v !== cur) el.setAttribute(attr, v); }

@@ -58,7 +58,26 @@ class ContractsTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', 'terminated')->assertJsonPath('data.end_date', null);
         $this->deleteJson("/api/contracts/{$c->id}")->assertNoContent();
         $this->assertNull(Contract::find($c->id));
+        $this->assertNotNull(Contract::withTrashed()->find($c->id));   // chỉ cất vào lưu trữ
         $this->assertTrue(AuditLog::where('action', 'contracts.delete')->where('subject_id', $c->id)->exists());
+
+        // Hồ sơ nhân sự vẫn thấy hợp đồng đã lưu trữ, và khôi phục được.
+        $this->getJson("/api/employees/{$e->id}")->assertOk()->assertJsonCount(1, 'contracts')
+            ->assertJsonPath('contracts.0.id', $c->id);
+        $this->postJson("/api/contracts/{$c->id}/restore")->assertOk()->assertJsonPath('data.deleted_at', null);
+        $this->assertNotNull(Contract::find($c->id));
+        $this->postJson("/api/contracts/{$c->id}/restore")->assertNotFound();
+    }
+
+    public function test_one_employee_keeps_many_contracts(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $this->actingAs($this->hr());
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'start_date' => '2025-01-01', 'end_date' => '2025-03-01'])->assertCreated();
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'start_date' => '2025-03-02', 'end_date' => '2026-03-01'])->assertCreated();
+        $this->postJson('/api/contracts', ['employee_id' => $e->id, 'start_date' => '2026-03-02'])->assertCreated();
+        $this->getJson("/api/contracts?employee_id={$e->id}")->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson("/api/employees/{$e->id}")->assertOk()->assertJsonCount(3, 'contracts');
     }
 
     public function test_patch_with_employee_present_or_empty(): void

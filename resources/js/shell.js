@@ -64,7 +64,8 @@ export function frame(activeKey) {
   const nav = $('nav');
   nav.innerHTML = allowedViews().map((v) =>
     `<button data-path="${v.path}" class="${v.key === activeKey ? 'on' : ''}">${esc(v.label)}</button>`).join('');
-  nav.querySelectorAll('button').forEach((b) => { b.onclick = () => navigate(b.dataset.path); });
+  navRO.disconnect();
+  nav.querySelectorAll('button').forEach((b) => { b.onclick = () => navigate(b.dataset.path); navRO.observe(b); });
   moveNavInd();
   const view = $('view');
   view.innerHTML = '';
@@ -84,6 +85,8 @@ function moveNavInd() {
   ind.style.width = b.offsetWidth + 'px';
   ind.style.transform = `translateX(${b.offsetLeft}px)`;
 }
+// Chữ tab đổi bề rộng sau khi vẽ (bộ dịch EN chạy sau, font tải muộn): đo lại mỗi khi nút đổi cỡ.
+const navRO = new ResizeObserver(() => $('nav') && moveNavInd());
 window.addEventListener('resize', () => $('nav') && moveNavInd());
 
 /** Module chưa chuyển: báo rõ và dẫn sang bản cũ (vẫn chạy trên Supabase). */

@@ -67,25 +67,34 @@ class ContractController extends Controller
         return response()->json(['data' => $contract->fresh()->load('employee:id,full_name,employee_code,title,department')]);
     }
 
-    public function destroy(Request $request, Contract $contract, HrDocFiles $files): JsonResponse
+    public function destroy(Request $request, Contract $contract): JsonResponse
     {
         EmployeeAccess::requireHr($request->user(), self::HR_ONLY);
-        $oldPath = $contract->file_path;
-        $employeeId = $contract->employee_id;
+        // Xoá mềm: bản ghi và file vẫn giữ trong lưu trữ (hợp đồng phải giữ lại hết).
         $contract->delete();
-        $files->deleteContractPath($employeeId, $oldPath);
         Audit::log('contracts.delete', $contract, [
-            'employee_id' => $employeeId, 'contract_no' => $contract->contract_no,
+            'employee_id' => $contract->employee_id, 'contract_no' => $contract->contract_no,
             'type' => $contract->type, 'status' => $contract->status,
         ]);
 
         return response()->json(null, 204);
     }
 
+    /** Đưa hợp đồng đã lưu trữ về lại danh sách. */
+    public function restore(Request $request, string $contract): JsonResponse
+    {
+        EmployeeAccess::requireHr($request->user(), self::HR_ONLY);
+        $c = Contract::onlyTrashed()->visibleTo($request->user())->findOrFail($contract);
+        $c->restore();
+        Audit::log('contracts.restore', $c, ['employee_id' => $c->employee_id, 'contract_no' => $c->contract_no]);
+
+        return response()->json(['data' => $c->fresh()->load('employee:id,full_name,employee_code,title,department')]);
+    }
+
     /** Phát file hợp đồng — cùng phạm vi đọc với show; pdf/ảnh inline, docx attachment. */
     public function file(Request $request, string $contract, HrDocFiles $files): StreamedResponse|JsonResponse
     {
-        $c = Contract::visibleTo($request->user())->findOrFail($contract);
+        $c = Contract::withTrashed()->visibleTo($request->user())->findOrFail($contract);
         $path = $files->diskPathContract($c);
         if (! $path || ! Storage::disk(HrDocFiles::DISK)->exists($path)) {
             return response()->json(['message' => 'Không tìm thấy file hợp đồng trong kho.'], 404);

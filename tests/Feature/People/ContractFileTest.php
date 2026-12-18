@@ -121,7 +121,7 @@ class ContractFileTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_delete_contract_removes_file(): void
+    public function test_delete_contract_keeps_record_and_file(): void
     {
         $e = Employee::create(['full_name' => 'A']);
         $c = Contract::create(['employee_id' => $e->id]);
@@ -131,8 +131,9 @@ class ContractFileTest extends TestCase
         Storage::disk('local')->assertExists('hr-docs/'.$path);
 
         $this->deleteJson("/api/contracts/{$c->id}")->assertNoContent();
-        Storage::disk('local')->assertMissing('hr-docs/'.$path);
+        Storage::disk('local')->assertExists('hr-docs/'.$path);
         $this->assertNull(Contract::find($c->id));
+        $this->get("/api/contracts/{$c->id}/file")->assertOk();   // file của hợp đồng lưu trữ vẫn mở được
     }
 
     public function test_remove_file_endpoint_and_docx_attachment(): void

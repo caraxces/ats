@@ -112,7 +112,6 @@ class EmployeesTest extends TestCase
         $boss = Employee::create(['full_name' => 'Sếp']);
         $e = Employee::create(['full_name' => 'Người nghỉ', 'manager_id' => $boss->id]);
         $sub = Employee::create(['full_name' => 'Cấp dưới', 'manager_id' => $e->id]);
-        Contract::create(['employee_id' => $e->id, 'type' => 'thu_viec', 'status' => 'active']);
         OnboardingItem::create(['employee_id' => $e->id, 'title' => 'Cấp laptop']);
         ProbationReview::create(['employee_id' => $e->id, 'review_date' => '2026-10-01']);
         EmployeePrivate::create(['employee_id' => $e->id, 'tax_code' => '0123']);
@@ -133,6 +132,16 @@ class EmployeesTest extends TestCase
         Storage::disk('local')->assertMissing("hr-docs/{$e->id}/1-a.pdf");
         Storage::disk('local')->assertExists("hr-docs/{$boss->id}/1-b.pdf");
         $this->assertTrue(AuditLog::where('action', 'employees.delete')->where('subject_id', $e->id)->exists());
+    }
+
+    public function test_employee_with_contracts_cannot_be_deleted(): void
+    {
+        $e = Employee::create(['full_name' => 'A']);
+        $c = Contract::create(['employee_id' => $e->id]);
+        $c->delete();   // kể cả hợp đồng đã lưu trữ
+        $this->actingAs($this->hr())->deleteJson("/api/employees/{$e->id}")->assertStatus(422);
+        $this->assertNotNull(Employee::find($e->id));
+        $this->assertNotNull(Contract::withTrashed()->find($c->id));
     }
 
     public function test_writes_need_perm_and_hr_base(): void

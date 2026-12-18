@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
 
 /** Hợp đồng lao động (chỉ HR; nhân sự đã gắn tài khoản xem được hợp đồng của chính mình). */
 class Contract extends Model
 {
-    use HasUuids;
+    use HasUuids, SoftDeletes;
 
     public const UPDATED_AT = null;
 
